@@ -5,6 +5,8 @@ macOS 桌面应用：用本机工作浏览器处理网页私信，按剧本回�
 
 当前版本 **v0.1**（早期版本，功能与接口仍会变化）。
 
+官网 [kuplo.app](https://kuplo.app) · 下载 [macOS 版](https://dl.kuplo.app/Kuplo-0.1.0-macOS-arm64.dmg)
+
 ## 文档
 
 - [架构](docs/ARCHITECTURE.md)
