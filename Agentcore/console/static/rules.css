@@ -1,0 +1,118 @@
+/* 剧本 · settings-style page: underline tabs, cards of fields, labels on the left at desktop widths. */
+.rules svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rules-tabs { margin: -8px 0 24px; }
+
+.rules-card { display: grid; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.rules-card h2 { padding: 32px 0 4px; font-size: 15px; font-weight: 600; }
+.rules-card h2 + .field, .rules-card h2 + label.field { padding-top: 8px; }
+.rules-card h2:first-child { padding-top: 16px; }
+/* The save bar stays in reach at the bottom of the viewport. */
+.rules-card footer { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 12px;  margin-top: 8px; border-top: 1px solid var(--line); background: var(--bg); }
+.field { display: grid; gap: 6px; padding: 12px 0; }
+.field > span { color: var(--text); font-size: 14px; font-weight: 500; }
+.field > small, .hint { color: var(--text-3); font-size: 13px; }
+.field .seg { justify-self: start; max-width: 100%; overflow-x: auto; }
+.field-row { display: flex; gap: 24px; flex-wrap: wrap; align-items: start; }
+.field-row .field input { width: 96px; }
+.check { display: inline-flex; align-items: center; gap: 8px; padding: 8px 0; color: var(--text); font-size: 14px; }
+.saved { color: var(--green); font-size: 13px; }
+
+/* Goal & stages: a two-column settings sheet. Label and hint on the left, the control on the right. */
+#goal-form .field {   column-gap: 40px; row-gap: 4px; align-items: start;  }
+#goal-form .field + .field { border-top: 1px solid var(--line); }
+#goal-form .field > span {   padding-top: 6px; }
+
+.list-edit { display: grid;  margin: 0;  list-style: none; counter-reset: step; }
+.list-edit li { display: grid;  align-items: center;  counter-increment: step; }
+ol.list-edit li::before { content: counter(step); color: var(--text-3); font: 400 12px var(--mono); text-align: left; }
+ul.list-edit li::before { content: '';  width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: var(--text-4); }
+.list-edit li > input { margin-right: 4px; }
+.list-edit li:first-child [data-up] { visibility: hidden; }
+[data-add] { justify-self: start; margin-left: 16px; color: var(--text-3); }
+
+.choice-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 0 8px; }
+.choice-cards button { display: grid; gap: 2px; padding: 12px 16px; border-radius: var(--r-control); box-shadow: 0 0 0 1px var(--line-strong); text-align: left; transition: box-shadow .15s var(--ease), background-color .15s var(--ease); }
+.choice-cards button:hover { background: var(--surface-2); }
+.choice-cards b { font-size: 14px; font-weight: 500; }
+.choice-cards span { color: var(--text-3); font-size: 13px; }
+
+.style-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.preview { position: sticky; top: 24px; padding: 4px 0 4px 24px; max-height: calc(100vh - 48px); overflow: auto; border-radius: 0; background: none; box-shadow: -1px 0 0 var(--line); }
+.preview-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.preview-head h2 { font-size: 14px; }
+.preview .rich-text { font-size: 13px; color: var(--text-2); }
+.preview .rich-text h1 { display: none; }
+
+.scene-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.scene-head p { color: var(--text-3); }
+.scene-list { display: grid; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.scene { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 8px; text-align: left; transition: background-color .15s var(--ease); }
+.scene + .scene, .list-edit li + li{ border-top: 1px solid var(--line); }
+.scene:hover { background: var(--fill); }
+.scene-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: none; color: var(--text-3); }
+.scene > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
+.scene strong { font-weight: 500; }
+.scene small { color: var(--text-3); font: 400 12px var(--mono); }
+.scene .chev { color: var(--text-4); }
+.empty-line { padding: 40px 24px; text-align: center; color: var(--text-3); }
+
+#manual { padding: 8px 0 24px; }
+[data-panel=manual] .rules-card > .hint { padding-top: 20px; }
+
+#scene-dialog { width: min(760px, calc(100vw - 32px)); }
+#ask-dialog { width: min(560px, calc(100vw - 32px)); }
+#scene-dialog > form > header, #ask-dialog > form > header { border-bottom: 1px solid var(--line); }
+.dialog-body { display: grid; gap: 16px; padding: 16px 20px 20px; }
+.dialog-body .field { padding: 0; }
+#scene-form textarea { font: 13px/1.7 var(--mono); }
+#scene-dialog footer, #ask-dialog footer { justify-content: space-between; }
+
+@media (max-width: 1100px) {
+  .style-grid { grid-template-columns: 1fr; }
+  .preview { position: static; max-height: none; padding: 24px 0 0; box-shadow: 0 -1px 0 var(--line); }
+}
+@media (max-width: 760px) {
+  #goal-form .field > * { grid-column: 1 !important; grid-row: auto !important; }
+  #goal-form .field > span { padding-top: 0; }
+  .choice-cards { grid-template-columns: 1fr; }
+  .rules-card { padding: 0; }
+}
+
+/* A readable document canvas: labels, prose and lists use one content edge. */
+.rules-head { margin-bottom: 28px; }
+.rules-head p { max-width: 600px; line-height: 1.7; }
+.rules-tabs { gap: 24px; margin-bottom: 12px !important; overflow-x: auto; }
+.rules-tabs > button { flex: none; }
+#goal-form .field { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 8px; padding: 24px 0; }
+#goal-form .field > span { grid-column: 1; grid-row: auto; padding: 0; font-size: 15px; font-weight: 600; }
+#goal-form .field > small { grid-column: 1; grid-row: auto; line-height: 1.6; margin-top: -4px; }
+#goal-form .field > :not(span):not(small) { grid-column: 1; grid-row: auto; }
+#goal-form .field > :is(textarea, .list-edit) { margin-top: 4px; }
+#goal-form textarea { min-height: 88px; padding: 12px 14px; line-height: 1.7; }
+.list-edit li { grid-template-columns: 24px minmax(0, 1fr) 28px 28px; gap: 4px;      }
+.list-edit li::before { text-align: center !important; }
+ul.list-edit li::before { justify-self: center; margin: 0; }
+.list-edit li > input { min-width: 0; min-height: 34px; margin: 0; padding: 4px 8px; border: 0;  box-shadow: none !important; }
+.list-edit li > .btn-icon { width: 28px; height: 28px; min-height: 28px; color: var(--text-3); }
+#goal-form .field > [data-add] { grid-row: auto; margin: 0; padding-left: 12px; }
+.rules-card footer { padding: 14px 0; }
+.rules-foot { margin-top: 24px; text-align: left; }
+.rules-foot button { color: var(--text-3); }
+@media (max-width: 760px) {
+  .rules-tabs { gap: 18px; }
+  #goal-form .field { padding: 20px 0; }
+  .list-edit li { grid-template-columns: 18px minmax(0, 1fr) 28px 28px;  }
+}
+/* Keep sticky Save reachable beside the floating assistant at every width. */
+.rules-card footer { padding-right: 80px; }
+
+/* Stages and hand-offs are rows of one quiet card, rather than separate boxes. */
+.list-edit { gap: 0; padding: 4px 12px;  background: var(--surface-2); }
+.list-edit:empty { display: none; }
+.list-edit li { min-height: 48px; padding: 4px 0; border: 0; border-radius: 0; background: transparent; }
+.list-edit li:focus-within { border-color: var(--line);  background: var(--fill-hover); }
+.list-edit li > input { background: transparent; }
+@media (max-width: 760px) {
+  .list-edit { padding: 4px 8px; }
+  .list-edit li { padding-left: 0; }
+}

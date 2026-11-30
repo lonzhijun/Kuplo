@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>需要你处理 · Kuplo</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png">
+<meta name="color-scheme" content="light dark">
+<script src="/static/boot.js?v=1"></script>
+<script src="/static/client.js?v=1"></script>
+<link rel="stylesheet" href="/static/workspace.css?v=53">
+<link rel="stylesheet" href="/static/dashboard.css?v=51">
+<link rel="stylesheet" href="/static/refinement.css?v=19">
+</head>
+<body data-view="dashboard">
+<script src="/static/ui.js?v=57"></script>
+<main class="page needs-page" id="dashboard">
+  <header class="page-head">
+    <div>
+      <h1>需要你处理</h1>
+      <p id="needs-meta"><span class="duty-dot" id="duty-dot"></span><span id="duty-text">正在读取</span></p>
+    </div>
+    <div class="page-actions"><a class="wb-button btn-sm" href="/autopilot">打开私信值班</a></div>
+  </header>
+
+  <div class="connection-error" id="connection-error" role="alert" hidden></div>
+
+  <section class="needs-hero" aria-live="polite">
+    <img class="art" id="hero-art" src="/static/art/handoff.webp" alt="" width="640" height="571">
+    <div class="needs-hero-copy">
+      <h2 id="hero-title">正在读取</h2>
+      <p id="hero-note">助手处理不了、或者网页要求验证的事，都会放在这里</p>
+    </div>
+    <dl class="needs-figures" id="figures"></dl>
+  </section>
+
+  <div class="needs-columns">
+    <section aria-labelledby="list-title">
+      <h2 class="section-title" id="list-title">等你决定 <span class="meta" id="list-count"></span></h2>
+      <div class="list needs-list" id="needs-list"></div>
+    </section>
+    <aside class="log-panel" id="log-panel" data-open="true">
+      <h2 class="section-title"><button type="button" class="section-toggle" id="log-toggle" aria-expanded="true" aria-controls="log-body"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>值班日志 <span class="meta" id="log-count"></span></button></h2>
+      <div id="log-body">
+        <ol class="duty-log" id="duty-log"></ol>
+        <button type="button" class="text-btn btn-sm log-more" id="log-more" hidden></button>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script src="/static/task-context.js?v=30"></script>
+<script id="kuplo-handoff-actions" src="/static/handoff-actions.js?v=5"></script>
+<script src="/static/dashboard.js?v=50"></script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>私信 · Kuplo</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png">
+<meta name="color-scheme" content="light dark">
+<script src="/static/boot.js?v=1"></script>
+<script src="/static/client.js?v=1"></script>
+<link rel="stylesheet" href="/static/workspace.css?v=53">
+<link rel="stylesheet" href="/static/autopilot.css?v=51">
+<link rel="stylesheet" href="/static/refinement.css?v=19">
+</head>
+<body data-view="monitor">
+<script src="/static/ui.js?v=57"></script>
+<main class="page ap">
+  <header class="page-head ap-head">
+    <div>
+      <h1>私信</h1>
+      <p id="ap-status"><i class="dot"></i><span>正在读取值班状态</span></p>
+    </div>
+    <div class="page-actions">
+      <button class="text-btn btn-sm" id="ap-reach" type="button" hidden disabled>主动联系</button>
+      <button class="btn-icon" id="ap-settings" type="button" disabled aria-label="值班设置" title="值班设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10 M18 7h2 M4 17h4 M12 17h8 M16 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z M10 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
+      <button class="ap-switch" id="ap-toggle" type="button" disabled><b>开始值班</b></button>
+    </div>
+  </header>
+
+  <p class="ap-loading" id="ap-loading" role="status">正在加载值班工位…</p>
+  <div class="ap-load-error" id="ap-load-error" role="status" hidden><span></span><button type="button" class="text-btn btn-sm" id="ap-retry">重试</button></div>
+
+  <section class="ap-setup" id="ap-setup" hidden>
+    <div class="ap-setup-copy">
+      <h2>把收件箱交给助手</h2>
+      <p>贴上私信页的网址就行。它用你浏览器里已登录的账号，按剧本回复和跟进，拿不准的才来问你。</p>
+    </div>
+    <form id="ap-quick">
+      <label>收件箱网址<input name="url" type="url" required placeholder="https://www.instagram.com/direct/inbox/"></label>
+      <label>想达成什么（可选）<input name="goal" placeholder="例如：约对方到店体验，并确认时间"></label>
+      <button class="wb-primary" type="submit">搭建收件箱</button>
+    </form>
+  </section>
+
+  <section class="ap-needs pending-shortcut" id="ap-needs" hidden aria-labelledby="needs-title">
+    <h2 id="needs-title"><span id="handoff-count"></span> 件事需要你决定</h2>
+    <a class="wb-button btn-sm" href="/overview">前往需要你处理 <span aria-hidden="true">→</span></a>
+  </section>
+
+  <section class="office" id="office" aria-label="值班工位">
+    <article class="lead" id="lead"></article>
+    <div class="desks-head"><h2 class="section-title">工位 <span class="meta" id="desk-count"></span></h2><span class="desks-note" id="desk-note"></span></div>
+    <div class="desks" id="desks"></div>
+    <div class="held-box" id="queue" hidden></div>
+  </section>
+
+  <section class="ap-history" id="ap-history">
+    <div class="tabs" role="group" aria-label="切换"><button type="button" aria-pressed="true" data-tab="recent">最近处理</button><button type="button" aria-pressed="false" data-tab="dossiers">对话档案</button><button type="button" aria-pressed="false" data-tab="activity">值班日志</button></div>
+    <div class="ap-list" id="tab-body"></div>
+  </section>
+</main>
+
+<dialog id="reach-dialog" aria-labelledby="reach-title">
+  <form id="reach-form" method="dialog">
+    <header><h2 id="reach-title">主动联系</h2><button type="button" class="close-btn" data-close aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6 6 18"/></svg></button></header>
+    <div class="ap-form">
+      <label>使用收件箱<select name="channel" id="reach-channel" required></select></label>
+      <label>对方账号<input name="recipient" required placeholder="例如 lz_hang"></label>
+      <label>补充要求（可选）<textarea name="note" rows="2" placeholder="例如：邀请体验 Hydro Glow，语气轻松一点"></textarea></label>
+      <p class="hint">助手会使用所选收件箱，按剧本准备开场白并加入待发队列。</p>
+    </div>
+    <footer><span class="hint" id="reach-note"></span><button class="wb-primary" type="submit">交给值班</button></footer>
+  </form>
+</dialog>
+<dialog id="ap-dialog" aria-labelledby="ap-dialog-title">
+  <form id="ap-form" method="dialog">
+    <header><h2 id="ap-dialog-title">值班设置</h2><button type="button" class="close-btn" id="ap-close" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6 6 18"/></svg></button></header>
+    <div class="ap-form">
+      <section>
+        <h3>值班的收件箱</h3>
+        <p class="hint">任何网站的私信页都可以，助手用你浏览器里的登录状态</p>
+        <div id="ap-channels"></div>
+        <button type="button" class="wb-button btn-sm" id="ap-add-channel">添加收件箱</button>
+      </section>
+      <section>
+        <h3>值班目标和规则</h3>
+        <p class="hint">目标、推进阶段和说话风格在剧本里改，或者直接跟助手说。<a class="ap-link" href="/rules">打开剧本</a></p>
+      </section>
+      <section>
+        <h3>回复范围</h3>
+        <div class="seg" id="ap-audience"><button type="button" data-value="all">所有私信</button><button type="button" data-value="allowlist">只回指定对象</button></div>
+        <textarea name="allowlist" rows="2" placeholder="对方账号，用逗号或换行分开" hidden></textarea>
+      </section>
+      <section class="ap-grid">
+        <label>同时写回复的工位<span class="ap-range"><input type="range" name="workers" min="1" max="6"><b id="workers-value">4</b></span></label>
+        <label class="ap-check"><input type="checkbox" name="followup_enabled">对方不回时自动跟进</label>
+        <label>多久没回就跟进（小时）<input type="number" name="after_hours" min="1" max="720"></label>
+        <label>最多跟进几次<input type="number" name="max" min="0" max="10"></label>
+      </section>
+      <section class="ap-grid">
+        <h3 class="span">像真人一样的节奏</h3>
+        <label>看到消息后至少等（秒）<input type="number" name="read_min" min="0" max="3600"></label>
+        <label>最多等（秒）<input type="number" name="read_max" min="0" max="3600"></label>
+        <label class="ap-check span"><input type="checkbox" name="hours_enabled">只在值班时段回复（其他时间像人一样休息）</label>
+        <label>开始<input type="time" name="start"></label>
+        <label>结束<input type="time" name="end"></label>
+      </section>
+    </div>
+    <footer><span class="hint" id="ap-form-note"></span><button class="wb-primary" type="submit">保存</button></footer>
+  </form>
+</dialog>
+
+<script src="/static/task-context.js" defer></script>
+<script id="kuplo-handoff-actions" src="/static/handoff-actions.js?v=5" defer></script>
+<script>
+/* Keep recovery in the document: a missing controller cannot retry itself. */
+(() => {
+  const $ = selector => document.querySelector(selector);
+  let retryTimer, pending = false;
+  function download(src, done) {
+    const script = document.createElement('script');
+    let settled = false;
+    const finish = ok => {
+      if (settled) return;
+      settled = true; clearTimeout(deadline);
+      if (!ok) script.remove();
+      done(ok);
+    };
+    const deadline = setTimeout(() => finish(false), 12000);
+    script.onload = () => finish(true);
+    script.onerror = () => finish(false);
+    script.src = src;
+    document.body.append(script);
+  }
+  function boot() {
+    clearTimeout(retryTimer);
+    if (pending || window.creatoropsDutyLoaded) return;
+    pending = true; $('#ap-retry').disabled = true;
+    const complete = ok => {
+      pending = false;
+      if (window.creatoropsDutyLoaded) {
+        $('#ap-load-error').hidden = true;
+        return;
+      }
+      $('#ap-loading').hidden = true;
+      $('#ap-load-error').hidden = false;
+      $('#ap-load-error span').textContent = '页面未能加载，正在重新连接，也可以点击重试。';
+      $('#ap-status span').textContent = '等待重新连接';
+      $('#ap-retry').disabled = false;
+      retryTimer = setTimeout(boot, 2000);
+    };
+    const controller = ok => {
+      if (!ok) return complete(false);
+      download('/static/autopilot.js?v=53', complete);
+    };
+    if (window.creatoropsPatch) controller(true);
+    else download('/static/dom-patch.js?v=1', controller);
+  }
+  $('#ap-retry').onclick = boot;
+  boot();
+})();
+</script>
+</body></html>

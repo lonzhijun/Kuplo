@@ -1,0 +1,75 @@
+.dossier-filter { display: flex; align-items: center; gap: 16px; margin: 8px 0 32px; }
+.dossier-filter label { color: var(--text-3); font-size: 13px; }
+.dossier-filter select { width: min(360px, 100%); }
+.dossier-summary { padding: 24px; background: var(--surface-2); border-radius: var(--r-card); margin-bottom: 36px; }
+.dossier-person { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.dossier-person h2 { font-family: var(--serif); font-size: 26px; font-weight: 500; }
+.dossier-person small { color: var(--text-3); font-size: 13px; }
+.dossier-summary p { font-size: 14px; line-height: 1.9; overflow-wrap: anywhere; }
+.dossier-summary ul { margin: 12px 0 0; padding-left: 18px; color: var(--text-2); font-size: 13px; line-height: 1.8; }
+.dossier-section-title { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+.dossier-section-title h2 { font-size: 16px; font-weight: 500; }
+.dossier-section-title span, .dossier-empty { color: var(--text-3); font-size: 13px; line-height: 1.8; }
+.dossier-session, .dossier-contact-row:first-child{ border-top: 1px solid var(--line); }
+.dossier-session:last-child { border-bottom: 1px solid var(--line); }
+.dossier-session > summary { display: flex; align-items: center; gap: 14px; padding: 18px 4px; cursor: pointer; list-style: none; }
+.dossier-session > summary::-webkit-details-marker { display: none; }
+.dossier-session > summary::before { content: '›'; color: var(--text-3); font-size: 20px; transition: rotate .16s ease; }
+.dossier-session[open] > summary::before { rotate: 90deg; }
+.dossier-session-title { flex: 1; min-width: 0; }
+.dossier-session-title strong { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.dossier-session-title small { display: block; margin-top: 4px; color: var(--text-3); font-size: 12px; }
+.dossier-session-body { padding: 0 28px 24px; min-width: 0; }
+.dossier-session-body article { margin: 12px 0; padding: 14px 16px; background: var(--surface-2); border-radius: var(--r-control); }
+.dossier-session-body h3 { font-size: 12px; font-weight: 500; color: var(--text-3); margin-bottom: 8px; }
+.dossier-session-body pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 400 13px/1.8 var(--sans); }
+.dossier-session-body details { margin-top: 12px; font-size: 13px; }
+.dossier-session-body summary { cursor: pointer; padding: 8px 0; color: var(--text-2); }
+.dossier-run { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.dossier-run small { color: var(--text-3); }
+.dossier-tool { margin: 8px 0; padding: 10px 12px; background: var(--surface-2); border-radius: var(--r-control); }
+.dossier-session-body a { display: inline-block; margin-top: 16px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+#dossier-error { color: var(--red); margin-bottom: 20px; font-size: 14px; }
+@media(max-width: 600px) { .dossier-summary { padding: 18px; } .dossier-filter { align-items: flex-start; flex-direction: column; gap: 8px; } .dossier-session-body { padding: 0 4px 20px; } }
+
+/* A quiet, searchable directory. Detail uses the same page and keeps filters. */
+.dossier [hidden] { display:none!important; }
+.dossier-toolbar { display:flex; align-items:center;   }
+.dossier-search { display:flex; align-items:center; flex:1; min-width:0;    border:1px solid var(--line); border-radius:var(--r-control); color:var(--text-3); }
+.dossier-search:focus-within { border-color:var(--text-3); }
+.dossier-search > span { font-size:24px; }
+.dossier-search input { width:100%; min-width:0; height:100%; padding:0; border:0; outline:none; background:transparent; box-shadow:none; }
+.dossier-toolbar select { width:160px;  padding-right:36px; }
+.dossier-channels { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:24px; }
+#dossier-count { flex:none; font-size:12px; color:var(--text-3); }
+.dossier-contact-row { display:flex; align-items:center; gap:16px; padding:20px 12px; border-bottom:1px solid var(--line); color:var(--text); transition:background .14s ease; }
+.dossier-contact-row:hover { background:var(--surface-2); }
+.dossier-initial { display:grid; place-items:center; width:40px; height:40px; flex:none; border-radius:50%; background:var(--surface-2); color:var(--text-3); font-family:var(--serif); font-size:20px; }
+.dossier-contact-copy { flex:1; min-width:0; }
+.dossier-contact-copy strong { display:block; font-size:15px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dossier-contact-copy p { color:var(--text-3); font-size:12px; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dossier-channel-mark { display:flex; width:20px; flex:none; color:var(--text-3); }
+.dossier-channel-mark svg { width:20px; height:20px; }
+.dossier-contact-status { width:90px; flex:none; color:var(--text-2); font-size:12px; }
+.dossier-contact-row time { width:105px; flex:none; font-size:11px; color:var(--text-3); text-align:right; }
+.dossier-empty-state { padding:64px 12px; text-align:center; }
+.dossier-empty-state h2 { font:400 26px/1.5 var(--serif); }
+.dossier-empty-state p { color:var(--text-3); font-size:13px; margin:12px 0 24px; }
+.dossier-pagination { display:flex; align-items:center; justify-content:center; gap:20px; padding:24px 0; font-size:12px; color:var(--text-3); }
+.dossier-back { display:block; margin:24px 0; padding:8px 0; color:var(--text-3); font:400 13px var(--sans); }
+.dossier-back:hover { color:var(--text); }
+@media(max-width:700px) { .dossier-contact-row { gap:10px; padding:16px 4px; } .dossier-contact-row time { display:none; } .dossier-contact-status { width:76px; font-size:11px; }  .dossier-toolbar select { width:125px; } .dossier-initial { width:32px; height:32px; } }
+@media(max-width:420px) { .dossier-toolbar { flex-wrap:wrap; } .dossier-search { flex-basis:100%; } .dossier-channel-mark { display:none; } }
+.dossier-room-note { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:0 0 16px; padding:14px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.dossier-room-note strong { font-size:13px; font-weight:500; }
+.dossier-room-note p { color:var(--text-3); font-size:12px; }
+.dossier-room-note button { flex:none; }
+
+/* The archive is a single, own scroll surface. In the desktop shell it lives
+   inside an iframe whose height is fixed by the window; scrolling the document
+   there is unreliable in WKWebView, so the page itself owns the scroll. */
+html, body[data-view="dossier"] { height: 100%; }
+body[data-view="dossier"] { overflow: hidden; }
+.dossier { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+#dossier-refresh { display: grid; place-items: center; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
+#dossier-refresh svg { width: 15px; height: 15px; }

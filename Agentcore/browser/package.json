@@ -1,0 +1,8 @@
+{
+  "name": "creatorops-browser",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": {
+    "@playwright/cli": "0.1.25"
+  }
+}

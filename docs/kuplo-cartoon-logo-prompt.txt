@@ -1,0 +1,13 @@
+Tool: built-in image_gen, transparent-background generation from existing mascot and duty lead references.
+Final asset: Agentcore/console/static/art/kuplo-mark.png (512x512 RGBA)
+Favicon: Agentcore/console/static/art/kuplo-favicon.png (64x64 RGBA)
+Delivery processing: crop transparent margins, center with padding, resize; preserve alpha.
+
+Prompt:
+Use case: logo-brand.
+Asset type: a compact cartoon mascot logo for Kuplo, a quiet desktop assistant that handles private messages.
+Reference image 1 is the current human mascot; reference image 2 is the duty lead illustration and exact product visual language.
+Design a NEW polished, distinctive small mascot mark based on this same friendly duty assistant. HEAD ONLY, no shoulders or body. A rounded compact head with one memorable swept dark hair tuft, warm pale neutral face, two simple dot eyes and a tiny relaxed smile. Three-quarter view facing slightly right. One unmistakable over-ear HEADSET with a single SIGNAL BLUE (#2F62D8) earcup, graphite headband following the head correctly, and one short microphone boom ending near the mouth. Headset anatomy must be coherent, no floating parts.
+Make it charming and cartoonish, with slightly exaggerated head proportions and confident simple shapes; calm, capable, lightly playful. Distinctive silhouette from the swept tuft and blue earcup. Thick clean dark grey contours and flat neutral grey fills matching the reference illustration world. Graphite #343431 hair, soft grey headset, pale face, blue on earcup only. Simplify strongly so the mark is still recognizable at 24px: no hair strands, no tiny shirt collar, no thin detailed shading.
+Composition: single centered mascot head filling 88% of a square canvas, comfortable small padding. Fully transparent background; no white rectangle, no tile, no badge, no border container, no circle backdrop.
+No text, no letters, no wordmark, no desk or computer, no extra speech bubbles or symbols, no robot, no animal. No gradients, no 3D, no glossy lighting, no drop shadow, no texture. This must look like a considered cartoon brand mark, not a detailed portrait illustration.

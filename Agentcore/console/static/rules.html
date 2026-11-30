@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>剧本 · Kuplo</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png">
+<meta name="color-scheme" content="light dark">
+<script src="/static/boot.js?v=1"></script>
+<script src="/static/client.js?v=1"></script>
+<link rel="stylesheet" href="/static/workspace.css?v=53">
+<link rel="stylesheet" href="/static/rules.css?v=50">
+<link rel="stylesheet" href="/static/assistant.css?v=1">
+<link rel="stylesheet" href="/static/refinement.css?v=19">
+</head>
+<body data-view="rules">
+<script src="/static/ui.js?v=57"></script>
+<main class="page rules">
+  <header class="page-head rules-head">
+    <div><h1>剧本</h1><p>助手按这里的规则回私信、推进对话，改完下一条私信就生效</p></div>
+
+  </header>
+  <div class="tabs rules-tabs" role="tablist">
+    <button type="button" data-tab="goal" aria-pressed="true">目标与阶段</button>
+    <button type="button" data-tab="scenes" aria-pressed="false">场景剧本</button>
+    <button type="button" data-tab="style" aria-pressed="false">说话风格</button>
+    <button type="button" data-tab="manual" aria-pressed="false">值班手册</button>
+  </div>
+
+  <!-- Goal & stages -->
+  <section class="tab" data-panel="goal">
+    <form class="card rules-card" id="goal-form">
+      <label class="field"><span>总目标</span><small>每段私信最终要推进到哪里</small>
+        <textarea name="goal" rows="2" placeholder="例如：邀请对方体验新品，约好寄样地址并确认发布时间"></textarea></label>
+      <div class="field"><span>推进阶段</span><small>按顺序写，助手每次回复都往下一阶段推一步</small>
+        <ol class="list-edit" id="stages"></ol><button type="button" class="text-btn btn-sm" data-add="stages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>添加阶段</button></div>
+      <label class="field"><span>怎样算达成</span><small>满足时这段对话标记为已达成</small><textarea name="done" rows="2"></textarea></label>
+      <div class="field"><span>这些情况交给我处理</span><small>命中时助手不回复，放进“需要你处理”</small>
+        <ul class="list-edit" id="handoff"></ul><button type="button" class="text-btn btn-sm" data-add="handoff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>添加情况</button></div>
+      <footer><span class="saved" id="goal-saved"></span><button class="wb-primary" type="submit">保存</button></footer>
+    </form>
+  </section>
+
+  <!-- Scenarios -->
+  <section class="tab" data-panel="scenes" hidden>
+    <div class="scene-head"><p>对方说什么时、该怎么做。一个场景一份，写成大白话就行</p><button class="wb-button btn-sm" id="new-scene" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>新建场景</button></div>
+    <div class="scene-list" id="scenes"></div>
+  </section>
+
+  <!-- Style (Turing test) -->
+  <section class="tab" data-panel="style" hidden>
+    <div class="style-grid">
+      <form class="card rules-card" id="style-form">
+        <div class="field"><span>身份设置范围</span><div class="seg" id="identity-scope"><button type="button" data-scope="shared">所有平台共用</button><button type="button" data-scope="platform">各平台分别设置</button></div></div>
+        <label class="field" id="identity-platform-field" hidden><span>正在编辑</span><select id="identity-platform"><option value="">共用默认身份</option></select></label>
+        <p class="hint" id="identity-scope-hint">所有平台共用以下身份和回复语言</p>
+        <h2>身份</h2>
+        <label class="field"><span>我们是谁</span><input name="identity" placeholder="例如：一家做手工饰品的小店，负责和顾客、合作方沟通"></label>
+        <div class="field"><span>自称</span><div class="seg" data-choice="signature"><button type="button" data-value="we">我们 / we</button><button type="button" data-value="name">用一个名字</button></div>
+          <input name="name" placeholder="对外署名，例如 Mia" data-show="signature:name"></div>
+        <label class="field"><span>称呼对方</span><input name="address" placeholder="例如：dear、亲、直接叫名字；不填则自然称呼"></label>
+
+        <h2>语气</h2>
+        <div class="field"><span>回复语言</span><div class="seg" data-choice="language"><button type="button" data-value="follow">跟随对方</button><button type="button" data-value="zh">中文</button><button type="button" data-value="en">英文</button></div></div>
+        <div class="field"><span>语气</span><div class="seg" data-choice="tone"><button type="button" data-value="warm">温暖</button><button type="button" data-value="professional">专业</button><button type="button" data-value="casual">轻松</button><button type="button" data-value="concise">简洁</button></div></div>
+        <div class="field-row">
+          <div class="field"><span>长度</span><div class="seg" data-choice="length"><button type="button" data-value="short">短</button><button type="button" data-value="medium">中等</button></div></div>
+          <label class="field"><span>一条最多几句</span><input name="max_sentences" type="number" min="1" max="8"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="split">信息多时拆成几条短消息发</label>
+        <div class="field"><span>Emoji</span><div class="seg" data-choice="emoji"><button type="button" data-value="none">不用</button><button type="button" data-value="few">偶尔</button><button type="button" data-value="natural">自然使用</button></div>
+          <input name="emoji_set" placeholder="只用这些（可选），例如 🤍✨" data-show="emoji:few,natural"></div>
+
+        <h2>被问“你是不是机器人”</h2>
+        <div class="choice-cards" data-choice="ai_question">
+          <button type="button" data-value="handoff"><b>交给我回答</b><span>这条不回复，放进“需要你处理”</span></button>
+          <button type="button" data-value="honest"><b>坦诚说明</b><span>说明是团队的运营助手，然后继续帮对方</span></button>
+        </div>
+        <p class="hint">两种都不会说“我是真人”</p>
+
+        <h2>其他</h2>
+        <label class="field"><span>绝不出现的词句</span><textarea name="avoid" rows="3" placeholder="一行一个，例如：亲爱的客户、请随时联系我们"></textarea></label>
+        <label class="field"><span>补充说明</span><textarea name="notes" rows="3" placeholder="任何你希望助手注意的说话习惯"></textarea></label>
+        <footer><span class="saved" id="style-saved"></span><button class="wb-primary" type="submit">保存</button></footer>
+      </form>
+      <aside class="card preview">
+        <div class="preview-head"><h2>助手读到的规则</h2><span class="pill">自动生成</span></div>
+        <div class="rich-text" id="style-preview"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Manual -->
+  <section class="tab" data-panel="manual" hidden>
+    <div class="card rules-card"><p class="hint">值班手册由产品维护，规定值班怎么巡视、派单、发送和交接。你的业务规则写在“目标与阶段”和“场景剧本”里。</p><div class="rich-text" id="manual"></div></div>
+  </section>
+  <p class="rules-foot"><button class="text-btn btn-sm" id="reset" type="button">恢复成通用模板</button></p>
+</main>
+
+<dialog id="scene-dialog" aria-labelledby="scene-title">
+  <form id="scene-form" method="dialog">
+    <header><h2 id="scene-title">场景剧本</h2><button type="button" class="close-btn" data-close aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6 6 18"/></svg></button></header>
+    <div class="dialog-body">
+      <label class="field"><span>名称</span><input name="name" required placeholder="例如：寄样流程"></label>
+      <label class="field"><span>内容</span><textarea name="text" rows="16" placeholder="# 寄样流程&#10;&#10;## 对方同意合作后&#10;问清收件人、电话和地址……"></textarea></label>
+    </div>
+    <footer><button type="button" class="text-btn btn-sm btn-danger" id="scene-delete">删除</button><span class="saved" id="scene-note"></span><button class="wb-primary" type="submit">保存</button></footer>
+  </form>
+</dialog>
+
+<section id="ask-dialog" hidden aria-labelledby="ask-title">
+  <form id="ask-form">
+    <header><h2 id="ask-title">让助手帮我改剧本</h2></header>
+    <div class="dialog-body">
+      <p class="hint">用大白话说你的业务和想要的流程，助手会直接改好剧本、说话风格和知识库</p>
+      <textarea name="text" rows="6" required placeholder="例如：我们是卖手工饰品的，合作方式是寄样给博主，博主收到后 7 天内发一条视频。对方问价格就说样品免费、不需要押金。语气轻松一点。"></textarea>
+    </div>
+    <p role="alert" id="ask-error"></p>
+    <footer><button class="wb-primary" type="submit">交给助手</button></footer>
+  </form>
+</section>
+
+<script src="/static/assistant.js?v=1"></script>
+<script src="/static/task-context.js"></script>
+<script src="/static/richtext.js"></script>
+<script src="/static/rules.js?v=1"></script>
+</body></html>

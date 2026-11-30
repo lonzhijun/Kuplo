@@ -1,0 +1,39 @@
+# macOS
+.DS_Store
+
+# 本地环境与凭证：永不入库
+.env
+Agentcore/.env
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Node
+node_modules/
+
+# 运行时、构建产物与本机数据
+Agentcore/runtime/
+Agentcore/home/
+Agentcore/state/
+Agentcore/dist/
+Agentcore/logs/
+Agentcore/cache/
+
+# 应用运行期状态（任务、会话、收件箱、创作者索引）
+Agentcore/product/state/
+Agentcore/console/.state/
+Agentcore/console/creatorops/
+
+# 浏览器工作目录与登录状态
+Agentcore/browser/.playwright-cli/
+.playwright-cli/
+
+# 打包与发布产物
+*.app/
+dist/
+build/
+Kuplo-*-macOS-*.zip
+
+# 字体：MiSans 许可允许嵌入应用，不允许再分发字体文件本身，因此不入库
+Agentcore/console/static/fonts/MiSans-*.woff2

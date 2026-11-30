@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../static/archive-model.js',import.meta.url),'utf8');
+const m=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const rows=[{key:'a',recipient:'Michazo',aliases:['旧名'],channel:'Instagram',summary:'预约',status:'handoff',updated:'2026-11-29'}, {key:'b',recipient:'Other',channel:'自建客服',url:'https://support.example/inbox',status:'active',updated:'2026-11-28'}];
+assert.equal(m.filterContacts(rows,{query:'旧名'}).length,1);
+assert.equal(m.filterContacts(rows,{channel:'自建客服',query:'预约'}).length,0);
+assert.equal(m.filterContacts(rows,{status:'handoff'}).length,1);
+assert.equal(m.channelLabel({url:'https://support.example/inbox'}),'support.example');
+assert.match(m.platformIcon('抖音'),/svg/);
+assert.match(m.platformIcon('<img onerror=x>'),/svg/);
+assert.doesNotMatch(m.channelButtons(['<img onerror=x>'],'',[]),/<img/);
+assert.equal(m.filterContacts(rows,{query:'support.example'}).length,1);
+console.log('Archive search, aliases, combined filters and custom channel fallback passed');

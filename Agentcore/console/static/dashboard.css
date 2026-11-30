@@ -1,0 +1,64 @@
+/* 需要你处理. One illustration that says how things stand, the list of decisions,
+   and the duty log beside it. No boxes: sections are separated by space and hairlines. */
+.needs-page svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+#needs-meta { gap: 8px; }
+.duty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-4); }
+.duty-dot[data-on=true] { background: var(--green); }
+
+.connection-error { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; padding: 10px 12px; border-radius: var(--r-control); background: var(--red-fill); color: var(--red); font-size: 13px; }
+.connection-error button { color: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+
+/* The hero: the drawing, one sentence, three figures. */
+.needs-hero { display: grid; grid-template-columns: 240px minmax(0, 1fr) auto; align-items: center; gap: 40px; padding: 8px 0 40px; }
+.needs-hero .art { width: 240px; }
+.needs-hero-copy h2 { font-size: 22px; line-height: 1.35; font-weight: 600; }
+.needs-hero-copy p { margin-top: 6px; color: var(--text-3); font-size: 14px; }
+.needs-figures { display: grid; grid-template-columns: repeat(3, max-content); margin: 0; }
+.needs-figures > div { box-sizing: content-box; width: 72px; display: grid; gap: 4px; padding-left: 16px; border-left: 1px solid var(--line); }
+.needs-figures dt { color: var(--text-3); font-size: 12px; }
+.needs-figures dd { margin: 0; font: 500 24px/1.1 var(--sans); font-variant-numeric: tabular-nums; }
+
+.needs-columns { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 48px; align-items: start; }
+
+/* Decisions */
+.need-row { align-items: flex-start; gap: 16px; padding: 16px 8px; }
+.need-mark { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--fill-hover); color: var(--text-2); }
+.need-mark.warn { background: var(--amber-fill); color: var(--amber); }
+.need-mark svg { width: 14px; height: 14px; }
+.avatar { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--surface-3); color: var(--text-2); font-size: 11px; font-weight: 500; }
+.need-main { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.need-title { display: flex; align-items: center; gap: 8px; min-height: 24px; flex-wrap: wrap; }
+.need-title strong { font-size: 14px; font-weight: 500; }
+.need-main p { color: var(--text-2); font-size: 13px; line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.need-actions { display: flex;  flex: none; }
+
+/* Duty log: a plain timeline of times and sentences, behind a collapsible header. */
+.section-toggle { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin-left: -6px; padding: 0 8px 0 4px; border-radius: var(--r-control); font: inherit; color: inherit; transition: background-color .12s var(--ease); }
+.section-toggle:hover { background: var(--fill-hover); }
+.section-toggle svg { width: 14px !important; height: 14px !important; color: var(--text-3); transition: transform .15s var(--ease); }
+.log-panel[data-open=true] .section-toggle svg { transform: rotate(90deg); }
+.log-panel[data-open=false] .section-title { margin-bottom: 0; }
+.log-more { margin: 8px 0 0 -12px; color: var(--text-3); }
+.duty-log { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.duty-log li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; padding: 8px 0; font-size: 13px; line-height: 1.55; }
+.duty-log li + li { border-top: 1px solid var(--line); }
+.duty-log span { color: var(--text-2); overflow-wrap: anywhere; }
+.duty-log li[data-kind=sent] span { color: var(--text); }
+.duty-log li[data-kind=handoff] span { color: var(--amber); }
+.duty-log .log-empty { display: block; padding: 16px 0; color: var(--text-3); }
+
+@media (max-width: 1180px) {
+  .needs-hero { grid-template-columns: 200px minmax(0, 1fr); row-gap: 20px; }
+  .needs-hero .art { width: 200px; grid-row: 1 / span 2; }
+  .needs-figures { grid-column: 2; }
+  .needs-figures > div:first-child { padding-left: 0; border-left: 0; }
+  .needs-columns { grid-template-columns: 1fr; gap: 40px; }
+}
+@media (max-width: 640px) {
+  .needs-hero { grid-template-columns: 1fr; justify-items: start; gap: 16px; padding-bottom: 32px; }
+  .needs-hero .art { width: 200px; grid-row: auto; justify-self: center; }
+  .needs-figures { grid-column: auto; }
+  .need-row { flex-wrap: wrap; }
+  .need-actions { width: 100%; padding-left: 40px; }
+}

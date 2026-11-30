@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>.body{fill:#1B1B1A}.signal{fill:#2F62D8}@media(prefers-color-scheme:dark){.body{fill:#EBEBEA}.signal{fill:#6190F5}}</style>
+  <path class="body" d="M6 4a2 2 0 0 1 2 2v9.2L18.4 5a3.4 3.4 0 0 1 2.4-1H27L15 16l12 12h-6.2a3.4 3.4 0 0 1-2.4-1L8 16.8V26a2 2 0 0 1-2 2H4V4z"/>
+  <path class="signal" d="M20 4h7L15 16h-7z"/>
+</svg>

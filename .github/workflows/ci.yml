@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Python syntax
+        run: python -m compileall -q Agentcore/lib Agentcore/console Agentcore/skills Agentcore/scripts
+
+      - name: Client script syntax
+        run: |
+          for f in Agentcore/console/static/*.js; do
+            node --check "$f"
+          done
+
+      - name: Unit tests
+        run: python -m unittest discover -s Agentcore/console/tests -v
+
+      - name: Console smoke (offline)
+        run: python Agentcore/scripts/smoke.py

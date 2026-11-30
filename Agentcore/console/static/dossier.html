@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>私信档案 · Kuplo</title>
+<script src="/static/client.js?v=1"></script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('creatorops.theme')||'light'}catch{}</script>
+<link rel="stylesheet" href="/static/workspace.css?v=53">
+<link rel="stylesheet" href="/static/dossier.css?v=4">
+<link rel="stylesheet" href="/static/refinement.css?v=19">
+</head>
+<body data-view="dossier">
+<script src="/static/ui.js?v=57"></script>
+<main class="page dossier" id="dossier-view">
+  <header class="page-head"><div><h1>私信档案</h1><p>每一段对话，都有迹可循。</p></div><button type="button" class="wb-button btn-sm btn-icon" id="dossier-refresh" aria-label="刷新档案" title="刷新档案"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.35 6.65"/><path d="M20 5v6h-6"/></svg></button></header>
+  <div class="dossier-toolbar"><label class="dossier-search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="dossier-search" type="search" placeholder="搜索联系人、别名或对话内容" aria-label="搜索私信档案"></label><select id="dossier-status" aria-label="按进展筛选"><option value="">所有进展</option><option value="active">跟进中</option><option value="handoff">需要你处理</option><option value="achieved">已达成</option><option value="paused">已暂停</option><option value="archived">仅归档</option></select></div>
+  <div class="dossier-channels"><div id="dossier-channels" class="platform-switcher" aria-label="切换收件箱"></div><span id="dossier-count" role="status"></span></div>
+  <div id="dossier-directory" class="dossier-directory" aria-live="polite"></div>
+  <nav class="dossier-pagination" id="dossier-pagination" aria-label="档案分页" hidden></nav>
+  <div class="dossier-filter" hidden><label for="dossier-contact">联系人</label><select id="dossier-contact"><option value="">选择一位联系人</option></select></div>
+  <button type="button" class="dossier-back" id="dossier-back" hidden>← 返回档案目录</button>
+  <p id="dossier-error" role="alert" hidden></p>
+  <section id="dossier-content" aria-live="polite"><p class="dossier-empty">选择一位联系人，查看对应档案。</p></section>
+</main>
+<script type="module" src="/static/dossier.js?v=4"></script>
+<script src="/static/handoff-actions.js?v=5"></script></body>
+</html>

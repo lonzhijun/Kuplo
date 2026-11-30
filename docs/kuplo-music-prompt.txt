@@ -1,0 +1,15 @@
+Tool mode: built-in image_gen
+Final asset: Agentcore/console/static/art/idle-music.webp (640x619)
+
+Base edit prompt:
+Use case: precise-object-edit.
+Image 1 is the EDIT TARGET: the existing person sitting at a single-monitor desk. Image 2 is the IDENTITY REFERENCE: the working duty lead.
+Change only the phone-holding person's upper-body action to LISTENING TO MUSIC with his existing over-ear headset. Remove the phone. Use a quiet ordinary relaxed seated posture, head tilted a very small amount to the side, calmly enjoying music.
+ARM ANATOMY IS CRITICAL: both upper arms naturally descend from their own shoulders, elbows low alongside torso, forearms rest low on thighs. Most of the arms and hands are naturally hidden behind the EXISTING chair back. No raised arm, no touching earcups, no crossed arms, no floating elbow, no dislocated shoulder, no extra hand. Do not force hands into view. Make the visible near shoulder and sleeve a simple continuous relaxed contour.
+Preserve the EXACT EXISTING CHAIR silhouette, backrest, position, angle, dimensions, base, wheels; do not add armrests or change chair. Preserve image 1's desk, desktop edges, monitor, empty screen, keyboard, desk legs, trousers, shoes, floor shadow, white background and composition exactly. No movement or redesign of furniture.
+Same short dark swept hairstyle, light grey collared shirt, grey over-ear headphones as the working duty lead image 2. One headband, visible earcup correctly connected to headband, far earcup occluded. Headset microphone can be folded up neatly along earcup. Same flat grey hand-drawn editorial illustration with thin dark outlines.
+No cup, no book, no phone, no new objects, no music notes, no text. Single complete illustration, same 640x619 proportions. Only the person's upper body changes. Keep the original chair in front of his body, naturally occluding the relaxed arms.
+
+Final notes-only edit prompt:
+Precise object edit of the supplied illustration. The user APPROVED this exact person, relaxed pose, arms and chair. Make ONE addition only: add THREE small clearly recognizable hand-drawn musical-note glyphs (one eighth note, one pair of beamed eighth notes, one eighth note), floating in the white space just above and beside his headphones. Use the same thin dark graphite outlines and muted signal blue #2F62D8 already used elsewhere in the product; notes should be clearly readable when this whole illustration is displayed at 140px wide. Arrange them loosely with air between them, not in a text line and not touching his hair or the monitor. This should unmistakably read as quietly listening to music.
+Keep every existing element UNCHANGED: exact same approved face, short swept hairstyle, headphones, shoulders, both lowered arms, sleeve contour, shirt, body posture, chair back silhouette, chair base and wheels, monitor, empty screen, keyboard, desktop edges, desk legs, legs/shoes, floor shadow, white background, framing and proportions. Do NOT redraw or reposition any existing element. No other additions, no words, no cup, no phone. Only the music notes are new.

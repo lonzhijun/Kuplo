@@ -1,0 +1,43 @@
+/* The mascot is the quiet entry point; the page keeps all its working space. */
+.kuplo-assistant { position: fixed; right: max(40px, env(safe-area-inset-right)); bottom: max(32px, env(safe-area-inset-bottom)); z-index: 30; display: flex; align-items: center; gap: 10px; }
+.kuplo-assistant-launcher { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; flex: none; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / .08); transition: background .15s, transform .15s; }
+.kuplo-assistant-launcher:hover { background: var(--surface-2); transform: translateY(-2px); }
+.kuplo-assistant-launcher img { display: block; width: 44px; height: 44px; object-fit: contain; translate: 6% 4%; transform: scaleX(-1); }
+.kuplo-assistant-hint { position: absolute; right: 0; top: auto; bottom: 72px; pointer-events: none; width: max-content; max-width: 230px; color: var(--text-3); font-size: 12px; padding: 6px 10px; border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--line); animation: assistant-hint-arrive .4s var(--ease) 1s both; }
+.kuplo-assistant .kuplo-assistant-panel { position: absolute; right: 0; bottom: 72px; width: min(360px, calc(100vw - 64px)); max-height: calc(100dvh - 120px); overflow: auto; padding: 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-pop); }
+.kuplo-assistant-panel[hidden], .kuplo-assistant-hint[hidden] { display: none; }
+.kuplo-assistant-panel > header { padding-right: 28px; }
+.kuplo-assistant-panel h2 { margin: 0; font-size: 15px; line-height: 24px; font-weight: 600; }
+.kuplo-assistant-panel header p, .kuplo-assistant-panel .hint { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--text-3); }
+.kuplo-assistant .kuplo-assistant-close { position: absolute; right: 12px; top: 14px; }
+.kuplo-assistant-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.kuplo-assistant-panel .wb-composer { margin-top: 16px; }
+.kuplo-assistant-panel .wb-composer textarea { min-height: 108px; }
+.kuplo-assistant-panel .dialog-body { padding: 16px 0; }
+.kuplo-assistant-panel footer { display: flex; justify-content: flex-end; }
+.kuplo-assistant-panel [role=alert] { color: var(--red); font-size: 13px; margin-top: 10px; }
+.kuplo-assistant-panel [role=alert]:empty { display: none; }
+@media (max-width: 600px) {
+  .kuplo-assistant { right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); }
+  .kuplo-assistant-hint { right: 0; top: auto; bottom: 72px; transform: none; max-width: min(230px, calc(100vw - 48px)); }
+  .kuplo-assistant .kuplo-assistant-panel { width: min(360px, calc(100vw - 48px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kuplo-assistant-launcher { transition: none; }
+}
+.kuplo-assistant #ask-dialog footer { justify-content: flex-end; }
+
+@keyframes assistant-hint-arrive {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+.kuplo-assistant-panel { animation: assistant-panel-arrive .18s var(--ease); }
+@keyframes assistant-panel-arrive {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kuplo-assistant-hint, .kuplo-assistant-panel { animation: none; }
+}
+
+.kuplo-assistant-hint::after { content: ""; position: absolute; bottom: -5px; right: 23px; width: 8px; height: 8px; background: var(--surface); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }

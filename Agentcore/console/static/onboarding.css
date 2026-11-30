@@ -1,0 +1,78 @@
+.kuplo-setup {padding:0;width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 40px);border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 24px 90px #0002;overflow:auto}
+.kuplo-setup::backdrop {background:#19191855;backdrop-filter:blur(3px)}
+.kuplo-setup[open] {animation:setup-arrive .2s ease-out}
+.kuplo-setup header {display:flex;align-items:center;gap:12px;padding:24px 28px 18px;border:0}
+.kuplo-setup header img {width:38px;height:38px;object-fit:contain}
+.kuplo-setup header span {flex:1;font-weight:500}
+.kuplo-setup .setup-close {width:32px;height:32px;border:0;background:transparent;color:var(--text-3);border-radius:8px;font-size:22px}
+.kuplo-setup .setup-close:hover {background:var(--fill-hover)}
+.setup-steps {display:flex;gap:20px;padding:0 28px 18px;border-bottom:1px solid var(--line);color:var(--text-3);font-size:12px}
+.setup-steps span {display:flex;align-items:center;gap:8px}
+.setup-steps i {font-style:normal;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:var(--fill)}
+.setup-steps [aria-current=step] {color:var(--text)}
+.setup-steps [aria-current=step] i {background:var(--text);color:var(--surface)}
+.setup-body {padding:28px;min-height:290px}
+.kuplo-setup .setup-body h2 {font-family:var(--serif);font-size:28px;line-height:1.5;margin:0 0 12px;font-weight:500}
+.kuplo-setup p {color:var(--text-2);line-height:1.8;margin:0 0 20px}
+.kuplo-setup label {display:flex;flex-direction:column;gap:8px;color:var(--text-2);font-size:13px}
+.kuplo-setup input,.kuplo-setup textarea,.kuplo-setup select {width:100%;font-family:var(--sans);box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);padding:10px 12px}
+.kuplo-setup textarea {resize:vertical;line-height:1.7;min-height:85px}
+.setup-fields {display:grid;gap:16px;margin-top:18px}
+.setup-actions {display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:10px;margin-top:24px}
+.kuplo-setup button {cursor:pointer}
+.kuplo-setup button:disabled {opacity:.5;cursor:wait}
+.kuplo-setup .setup-primary,.kuplo-setup .setup-secondary {border-radius:8px;min-height:40px;padding:9px 16px;font:500 13px var(--sans)}
+.kuplo-setup .setup-primary {background:var(--text);color:var(--surface);border:1px solid var(--text)}
+.kuplo-setup .setup-secondary {background:transparent;color:var(--text);border:1px solid var(--line)}
+.kuplo-setup .setup-link {background:transparent;border:0;color:var(--text-3);font-size:13px;padding:9px 0}
+.kuplo-setup small {color:var(--text-3);line-height:1.7;display:block}
+.setup-status {display:flex;gap:12px;padding:0;background:transparent;border-radius:0;margin:24px 0}
+.setup-status i {width:9px;height:9px;flex:none;background:var(--text-3);border-radius:50%}
+.setup-status[data-busy=true] i {animation:setup-breathe 1.5s ease-in-out infinite}
+.setup-status[data-ready=true] i {background:#2e7b50}
+.setup-status span {font-size:14px;line-height:1.7}
+.setup-error {color:var(--red,#a53d31);font-size:13px;line-height:1.8;margin:0;padding:0 28px 20px;overflow-wrap:anywhere}
+.setup-chat {display:grid;gap:12px;max-height:220px;overflow:auto;margin:20px 0;overscroll-behavior:contain}
+.setup-chat article {font-size:14px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;background:transparent;border-radius:0;border-bottom:1px solid var(--line)}
+.setup-chat article[data-role=assistant] {background:transparent;padding-left:0}
+.setup-draft {margin-top:24px;border-top:1px solid var(--line);padding-top:18px}
+.setup-draft summary {cursor:pointer;font-weight:500;font-size:14px}
+.setup-draft .setup-fields {grid-template-columns:1fr 1fr}
+.setup-draft .setup-wide {grid-column:1/-1}
+.setup-draft textarea[name=document] {min-height:180px}
+.setup-footer {display:flex;justify-content:space-between;gap:12px;padding:18px 28px;border-top:1px solid var(--line);font-size:12px;color:var(--text-3)}
+@keyframes setup-arrive {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes setup-breathe {50%{opacity:.35}}
+@media(max-width:550px){.kuplo-setup header,.setup-body{padding:20px}.setup-steps{gap:12px;padding:0 20px 16px}.setup-steps span{gap:5px;font-size:11px}.setup-draft .setup-fields{grid-template-columns:1fr}.setup-footer{padding:16px 20px}.kuplo-setup .setup-body h2, .kuplo-setup .setup-recruit h2{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.kuplo-setup[open],.setup-status i{animation:none!important}}
+
+.kuplo-setup .setup-actions + small {margin-top:12px}
+.setup-chat article {padding:12px 0}
+.setup-status {align-items:flex-start}
+.setup-status i {margin-top:8px}
+
+.setup-status span {order:0}
+.setup-status i {order:1}
+.setup-status[data-ready=true] i {display:none}
+
+.setup-recruit {display:flex;align-items:center;gap:24px;margin-bottom:20px}
+.setup-recruit > div {flex:1;min-width:0}
+.kuplo-setup .setup-recruit p {margin-bottom:0}
+.setup-recruit > img {width:144px;height:120px;object-fit:contain;flex:none;background:transparent;box-shadow:none}
+@media(max-width:550px){.setup-recruit{gap:12px;align-items:flex-start}.setup-recruit > img{width:88px;height:88px}}
+
+.setup-footer > span {flex:1;min-width:0}
+.setup-footer > button, .kuplo-setup > header,.setup-steps,.setup-footer,.setup-error{flex:none}
+
+/* One stable navigation rail; the content scrolls independently. */
+.kuplo-setup[open] {display:flex;flex-direction:column;height:min(680px,calc(100dvh - 40px));overflow:hidden}
+.kuplo-setup .setup-body {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.setup-footer {min-height:76px;box-sizing:border-box;background:var(--surface);align-items:center}
+.setup-footer-actions {margin-left:auto;display:flex;align-items:center;justify-content:flex-end;gap:16px;flex-wrap:wrap}
+.setup-footer-actions .setup-secondary {border:0;color:var(--text-2);padding-left:0;padding-right:0}
+.setup-footer-actions .setup-primary {min-width:112px}
+@media(max-width:550px){.setup-footer{gap:12px;min-height:76px}.setup-footer-actions{gap:10px}.setup-footer-actions .setup-primary{min-width:96px}.setup-footer-actions .setup-link,.setup-footer-actions .setup-secondary{font-size:12px}}
+
+.setup-check {min-height:280px;height:100%;display:flex;flex-direction:column;justify-content:center;text-align:center}
+.kuplo-setup .setup-check h2 {font-size:24px}
+.kuplo-setup .setup-check p {margin:0;color:var(--text-3)}

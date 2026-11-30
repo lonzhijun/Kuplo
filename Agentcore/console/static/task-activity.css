@@ -1,0 +1,32 @@
+/* Text carries the activity; quiet signatures close each completed turn. */
+.run-state {padding:0;background:transparent!important;border:0;box-shadow:none;color:var(--text-2);font-size:13px;gap:0}
+.run-state .dot {display:none}
+.thinking-word {color:var(--text-2);font-weight:500}
+@supports(background-clip:text){
+ .thinking-word.is-thinking {background-image:linear-gradient(100deg,var(--text-3) 38%,var(--text-2) 44%,var(--text) 49%,var(--text-2) 54%,var(--text-3) 61%);background-size:400% 100%;background-repeat:no-repeat;background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:kuplo-thought-shine 3s ease-in-out infinite}
+}
+@keyframes kuplo-thought-shine {0%,15%{background-position:83.333% 0}85%,100%{background-position:16.667% 0}}
+.steps {margin:24px 0 8px}
+.steps .live-process,.turn-receipt {background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible}
+.steps .live-process>summary,.turn-receipt>summary {display:flex;align-items:center;gap:10px;min-height:36px;height:auto;padding:0;cursor:pointer;list-style:none;width:fit-content;max-width:100%;font-size:14px;font-weight:400;color:var(--text-2)}
+.steps .live-process>summary::after, .steps summary::-webkit-details-marker,.turn-receipt summary::-webkit-details-marker, .steps .receipt-process li+li::before{display:none}
+.steps .live-process>summary small,.turn-receipt>summary small {margin:0;font:400 12px var(--sans);color:var(--text-3);font-variant-numeric:tabular-nums}
+.activity-estimate {margin:2px 0 0;color:var(--text-3);font-size:12px;line-height:1.8}
+.turn-receipt {margin:16px 0 28px}
+.turn-receipt>summary img {object-fit:contain;flex:none;width:28px;height:28px;filter:none;box-shadow:none;background:transparent;border:0}
+.turn-receipt>summary svg {width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;transition:transform .15s}
+.turn-receipt[open]>summary svg {transform:rotate(90deg)}
+.receipt-process {margin:12px 0 0 10px;padding:0 0 0 18px;border-left:1px solid var(--line)}
+.receipt-process p {font-size:13px;color:var(--text-3);line-height:1.8;margin:0 0 12px}
+.steps .receipt-process ol,.receipt-process ol {margin:0;padding:0;border:0;list-style:none}
+.receipt-process li button {display:flex;align-items:baseline;gap:12px;width:100%;padding:8px 0;border:0;border-radius:0;background:transparent;text-align:left;color:var(--text-2);font-size:13px;line-height:1.8}
+.steps .receipt-process li button {padding:8px 0;margin:0;border-radius:0}
+.receipt-process li button:hover {color:var(--text);background:transparent!important}
+.receipt-process .step-tool {display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12px}
+.receipt-process .step-tool svg {width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5}
+.receipt-process .step-text {min-width:0;flex:1;overflow-wrap:anywhere;white-space:normal;overflow:visible}
+.receipt-process li small {flex:none;color:var(--text-3);font-size:11px}
+.process-fold {padding:8px 0;border:0;background:transparent;color:var(--text-3);font:400 12px var(--sans);cursor:pointer}
+.process-fold:hover {color:var(--text)}
+@media(max-width:600px){.run-state{display:none}.receipt-process li button{flex-wrap:wrap;gap:4px 10px}.receipt-process .step-text{flex-basis:65%}.receipt-process{margin-left:0;padding-left:12px}.turn-receipt>summary{gap:7px;font-size:13px}}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.thinking-word.is-thinking{animation:none;background:none;color:var(--text-2);-webkit-text-fill-color:currentColor}.turn-receipt>summary svg{transition:none}}

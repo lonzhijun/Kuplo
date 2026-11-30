@@ -1,0 +1,13 @@
+Kuplo uses MiSans by Xiaomi Inc. for interface text.
+The MiSans WOFF2 files are not part of this repository: the Xiaomi font license permits embedding the font in an application, but not redistributing the font software itself. Download MiSans from https://hyperos.mi.com/font/en/ and place the WOFF2 files in this directory before building a desktop release. The files preserve the original glyphs without subsetting or outline changes, and the built app credits MiSans as the license requires. The full license text is in LICENSE-MiSans.txt.
+
+Editorial headings use Instrument Serif; UI labels and metadata use Instrument Sans and IBM Plex Mono. All three are SIL OFL 1.1 and ship unmodified; the license text is in LICENSE-OFL-1.1.txt.
+
+Noto Serif SC by Google/Adobe is instanced at weight 500 and subsetted to common Simplified Chinese and interface characters under SIL OFL 1.1; its license is included in LICENSE-NotoSerifSC.txt.
+
+Sources:
+https://hyperos.mi.com/font/en/
+https://github.com/google/fonts/tree/main/ofl/notoserifsc
+https://github.com/Instrument/instrument-serif
+https://github.com/Instrument/instrument-sans
+https://github.com/IBM/plex
