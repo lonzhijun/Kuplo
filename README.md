@@ -4,10 +4,10 @@
 
 # Kuplo
 
-**替你值班的私信助手**
+**替你值班的私信 Agent**
 
-按剧本回复网页私信、跟进对话，拿不准的事交还给你。<br>
-界面、剧本、知识库和浏览器都在你自己的 Mac 上。
+接管任意网站的收件箱，按剧本回复、跟进、推进对话，<br>
+拿不准的事停下来交给你。
 
 [![Version](https://img.shields.io/badge/version-v0.1-1f201d?style=flat-square)](https://kuplo.app)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20·%20Apple%20Silicon-1f201d?style=flat-square&logo=apple&logoColor=white)](https://dl.kuplo.app/Kuplo-0.1.0-macOS-arm64.dmg)
@@ -32,7 +32,7 @@
 
 品牌联络、博主合作、客户咨询，很多生意发生在各个网站的私信里。没有开放接口，消息又多又碎，一不留神就晚回了一天。
 
-Kuplo 用**你本机的浏览器**打开这些收件箱，像一位守规矩的同事那样值班：先看清上下文，再按你写好的剧本回复；报价超出授权、知识库里查不到、对方情绪激动，它就停下来交给你。
+Kuplo 是一个会自己干活的 Agent：用**你的浏览器**打开这些收件箱，像一位守规矩的同事那样值班：先看清上下文，再按你写好的剧本回复；报价超出授权、知识库里查不到、对方情绪激动，它就停下来交给你。
 
 <table>
 <tr>
@@ -120,6 +120,12 @@ flowchart LR
 | **创作者** | 搜索、筛选、整理创作者名单，支持导入 CSV |
 | **新任务** | 首页直接交代网页任务：找博主、整理资料、生成进度简报 |
 
+## 开源核心
+
+这个仓库是 Kuplo 的**开源核心**，以 MIT 许可发布：Agent 的值班流水线、剧本、知识库、交接机制和桌面应用，全部在这里，可以自由使用、修改和二次开发。
+
+我们也在准备面向重度用户和团队的 **Kuplo Pro**，会在开源核心之上提供更多高级能力。开源核心会持续维护，不会因为 Pro 而被削减。想第一时间知道进展，可以关注 [kuplo.app](https://kuplo.app) 或给仓库点个 ⭐ Star。
+
 ## 安装
 
 1. 下载 [**Kuplo-0.1.0-macOS-arm64.dmg**](https://dl.kuplo.app/Kuplo-0.1.0-macOS-arm64.dmg)，把 `Kuplo.app` 拖进「应用程序」。
@@ -133,7 +139,9 @@ flowchart LR
 
 关闭窗口后 Kuplo 继续在菜单栏值班；选择「退出 Kuplo」才会停止任务和本地服务。下次启动保留数据与值班设置，没确认的发送不会被重放，仍需你核对。
 
-## 数据都在本机
+## 数据与隐私
+
+开源核心把用户数据保存在 `~/.Kuplo/`：
 
 ```text
 ~/.Kuplo/
@@ -208,6 +216,12 @@ Agentcore/
 | [待处理事项](docs/PENDING-ACTIONS.md) | 待处理事项的操作路由 |
 | [任务动态](docs/TASK-ACTIVITY.md) | 任务动态与页面就绪 |
 | [创作者联系](docs/CREATOR-CONTACT.md) | 创作者审核与联系 |
+
+## 参与
+
+- 遇到问题或有想法：开一个 [Issue](https://github.com/lonzhijun/Kuplo/issues)
+- 想改代码：欢迎 Pull Request，提交前请先跑一遍上面的测试
+- 觉得有用：点个 ⭐ Star，这是对独立开发者最直接的支持
 
 ## 致谢
 
