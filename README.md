@@ -9,13 +9,13 @@
 接管任意网站的收件箱，按剧本回复、跟进、推进对话，<br>
 拿不准的事停下来交给你。
 
-[![Version](https://img.shields.io/badge/version-v0.1-1f201d?style=flat-square)](https://kuplo.app)
-[![macOS](https://img.shields.io/badge/macOS-13%2B%20·%20Apple%20Silicon-1f201d?style=flat-square&logo=apple&logoColor=white)](https://dl.kuplo.app/Kuplo-0.1.0-macOS-arm64.dmg)
+[![Version](https://img.shields.io/badge/version-v0.2.25-1f201d?style=flat-square)](https://kuplo.app)
+[![macOS](https://img.shields.io/badge/macOS-13%2B%20·%20Apple%20Silicon-1f201d?style=flat-square&logo=apple&logoColor=white)](https://github.com/lonzhijun/Kuplo/releases/latest)
 [![Engine](https://img.shields.io/badge/engine-DeepSeek%20Harness-2f5bea?style=flat-square)](THIRD-PARTY-NOTICES.md)
 [![CI](https://img.shields.io/github/actions/workflow/status/lonzhijun/Kuplo/ci.yml?style=flat-square&label=CI)](https://github.com/lonzhijun/Kuplo/actions)
 [![License](https://img.shields.io/badge/license-MIT-1f201d?style=flat-square)](LICENSE)
 
-[**下载 macOS 版**](https://dl.kuplo.app/Kuplo-0.1.0-macOS-arm64.dmg) &nbsp;·&nbsp; [官网](https://kuplo.app) &nbsp;·&nbsp; [架构](docs/ARCHITECTURE.md) &nbsp;·&nbsp; [安装与迁移](docs/INSTALL.md)
+[**下载 macOS 版**](https://github.com/lonzhijun/Kuplo/releases/latest) &nbsp;·&nbsp; [官网](https://kuplo.app) &nbsp;·&nbsp; [架构](docs/ARCHITECTURE.md) &nbsp;·&nbsp; [安装与迁移](docs/INSTALL.md)
 
 <br>
 
@@ -128,14 +128,14 @@ flowchart LR
 
 ## 安装
 
-1. 下载 [**Kuplo-0.1.0-macOS-arm64.dmg**](https://dl.kuplo.app/Kuplo-0.1.0-macOS-arm64.dmg)，把 `Kuplo.app` 拖进「应用程序」。
+1. 下载 [**Kuplo-0.2.25-macOS-arm64.dmg**](https://github.com/lonzhijun/Kuplo/releases/download/v0.2.25/Kuplo-0.2.25-macOS-arm64.dmg)，把 `Kuplo.app` 拖进「应用程序」。
 2. 双击打开，按引导连接浏览器、添加收件箱、填写品牌资料。
 3. 填入你自己的 DeepSeek API Key。
 
 不需要终端，不需要另装 Python 或 Node。应用包里自带运行时、DeepSeek Harness 和 Playwright；工作浏览器使用本机的 Chrome、Edge 或 Chromium。
 
 > [!NOTE]
-> 当前为 **v0.1** 早期版本，仅提供 Apple Silicon 构建（macOS 13+），功能与接口仍会变化。
+> 当前为 **v0.2.25** 公开测试版，仅提供 Apple Silicon 构建（macOS 13+），功能与接口仍会变化。
 
 关闭窗口后 Kuplo 继续在菜单栏值班；选择「退出 Kuplo」才会停止任务和本地服务。下次启动保留数据与值班设置，没确认的发送不会被重放，仍需你核对。
 
