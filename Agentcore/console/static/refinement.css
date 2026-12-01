@@ -450,3 +450,17 @@ body.embed :is(button, a, label, summary, h1, .tabs) {
 #handoff-approve-dialog .handoff-question { margin: 0 0 8px; }
 .need-quote { display: block; margin-top: 2px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
 .handoff-rest { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--text-3); }
+
+/* Sidebar: 任务 / 私信档案 as one segmented control, and list rows aligned
+   with the nav icons above (8px rail gutter + 10px item padding). */
+:root { --seg-track: rgba(24, 24, 23, .06); --seg-on: var(--surface); --seg-shadow: 0 1px 2px rgba(24, 24, 23, .08), 0 0 0 .5px rgba(24, 24, 23, .06); }
+:root[data-theme=dark] { --seg-track: rgba(255, 255, 255, .06); --seg-on: var(--surface-3); --seg-shadow: 0 0 0 .5px rgba(255, 255, 255, .08); }
+.ui-rail-tabs { gap: 10px; padding: 0 8px 0 8px; margin: 22px 0 8px; }
+.ui-rail-tab-group { gap: 0; padding: 3px; border-radius: 10px; background: var(--seg-track); }
+.ui-rail-tab { flex: 1 1 0; justify-content: center; height: 30px; padding: 0 8px; border-radius: 8px; font: 500 13px/1 var(--sans); color: var(--text-3); transition: color .12s var(--ease), background-color .12s var(--ease); }
+.ui-rail-tab:hover { color: var(--text-2); }
+.ui-rail-tab[aria-selected="true"] { background: var(--seg-on); color: var(--text); box-shadow: var(--seg-shadow); }
+.ui-rail-tabs .ui-icon-btn { flex: none; }
+.ui-archive { padding: 6px 10px; }
+#rail-archives .platform-switcher { padding: 2px 0 4px 4px; }
+.ui-archive-tools { padding-left: 0; }
