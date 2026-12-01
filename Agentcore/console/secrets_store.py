@@ -3,8 +3,9 @@
 The user says "connect X's API, here is the key" in chat; the agent saves it
 with `workflow.py --action secret-set` and writes itself a small tool in
 $CREATOROPS_CONTENT/tools/<name>/ that reads the key from its environment.
-Values live in one 0600 file and are only ever passed to agent runs as
-environment variables; listings show names and notes, never values.
+Values live in the key vault (the macOS Keychain inside the app) and are only
+ever passed to agent runs as environment variables. The 0600 index file keeps
+names, notes and a masked preview; listings never show values.
 """
 from __future__ import annotations
 
@@ -15,20 +16,31 @@ import threading
 import time
 from pathlib import Path
 
+from vault import FileVault, mask
+
 NAME = re.compile(r'^[A-Z][A-Z0-9_]{1,63}$')
 RESERVED = {'PATH', 'HOME', 'DSH_HOME', 'PYTHONPATH', 'PYTHONHOME', 'DEEPSEEK_API_KEY'}
 
 
 class Secrets:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, vault=None):
         self.path = Path(path)
+        self.vault = vault or FileVault(self.path.with_name(self.path.stem + '.values.json'))
         self.lock = threading.Lock()
 
     def _load(self):
         try:
-            return json.loads(self.path.read_text())
+            data = json.loads(self.path.read_text())
         except (OSError, ValueError):
             return {}
+        legacy = {k: v for k, v in data.items() if isinstance(v, dict) and v.get('value')}
+        if legacy:
+            # Earlier versions kept values in this file; move them into the vault.
+            for name, item in legacy.items():
+                self.vault.set(name, item['value'])
+                item['preview'] = mask(item.pop('value'))
+            self._save(data)
+        return data
 
     def _save(self, data):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,22 +58,31 @@ class Secrets:
             raise ValueError('请提供密钥内容')
         with self.lock:
             data = self._load()
-            data[name] = {'value': value.strip(), 'note': str(body.get('note') or '')[:200], 'updated': time.time()}
+            self.vault.set(name, value.strip())
+            data[name] = {'note': str(body.get('note') or '')[:200], 'updated': time.time(), 'preview': mask(value)}
             self._save(data)
         return {'ok': True, 'name': name}
 
     def delete(self, name):
         with self.lock:
             data = self._load()
-            data.pop(str(name or '').upper(), None)
+            name = str(name or '').upper()
+            data.pop(name, None)
+            self.vault.delete(name)
             self._save(data)
         return {'ok': True}
 
     def list(self):
         data = self._load()
-        return {'items': [{'name': k, 'note': v.get('note', ''), 'updated': v.get('updated'),
-                           'preview': (v['value'][:3] + '…' + v['value'][-2:]) if len(v.get('value', '')) > 8 else '已保存'}
+        return {'storage': self.vault.kind,
+                'items': [{'name': k, 'note': v.get('note', ''), 'updated': v.get('updated'), 'preview': v.get('preview') or '••••'}
                           for k, v in sorted(data.items())]}
 
     def env(self):
-        return {k: v['value'] for k, v in self._load().items() if NAME.match(k)}
+        out = {}
+        for name in self._load():
+            if NAME.match(name):
+                value = self.vault.get(name)
+                if value:
+                    out[name] = value
+        return out

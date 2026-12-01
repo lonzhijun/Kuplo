@@ -266,3 +266,11 @@ body[data-settings=model] .wb-model-settings:not(.wb-keys):not(.wb-sources), bod
 }
 @media (max-width: 420px) {
 }
+.key-saved { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.key-saved > div { display: grid; gap: 2px; min-width: 0; }
+.key-saved span { font-size: 12px; color: var(--text-3); }
+.key-saved code { font-size: 15px; letter-spacing: .02em; color: var(--text); }
+.key-saved small { font-size: 12px; color: var(--text-3); }
+.key-mask { font-family: var(--mono, ui-monospace, monospace); letter-spacing: .02em; }
+.key-storage { margin: 0; padding: 10px 16px 0; font-size: 12px; color: var(--text-3); }
+.key-saved-actions { display: flex; gap: 8px; flex: none; }

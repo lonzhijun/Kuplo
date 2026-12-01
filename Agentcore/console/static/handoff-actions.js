@@ -22,6 +22,7 @@
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const sendCopy=job=>String(job.reply||'消息正文请查看档案。');
   const sendJobs=new Map();
+  const drafts=new Map();
   const sendChecks=(item)=>{
     const jobs=Array.isArray(item.send_checks)?item.send_checks:[];
     if(!jobs.length)return '';
@@ -34,21 +35,34 @@
       const target=esc(JSON.stringify({chat_id:item.chat_id,task_id:item.task_id}));
       return `<div class="handoff-controls"><button type="button" class="handoff-action handoff-primary" data-browser-decision="resume" data-browser-handoff="${target}">交还助手</button><a class="handoff-action handoff-quiet" href="/static/workbench.html?view=connections">查看浏览器</a></div>`;
     }
+    const more=items=>items.length?`<details class="handoff-more"><summary aria-label="更多处理操作" title="更多操作"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div class="handoff-menu">${items.join('')}</div></details>`:'';
     if(item.kind==='browser_verification'){
       const target=esc(JSON.stringify({kind:item.kind,chat_id:item.chat_id,task_id:item.task_id}));
-      const action=(decision,label)=>`<button type="button" class="handoff-action handoff-quiet" data-browser-decision="${decision}" data-browser-handoff="${target}">${label}</button>`;
+      const action=(decision,label,style='quiet')=>`<button type="button" class="handoff-action handoff-${style}" data-browser-decision="${decision}" data-browser-handoff="${target}">${label}</button>`;
       const primary=item.url?`<a class="handoff-action handoff-primary" href="/static/workbench.html?view=connections" data-handoff="${target}">去验证</a>`:`<a class="handoff-action handoff-primary" href="${item.chat_id?'/#chat='+encodeURIComponent(item.chat_id):'/static/workbench.html?view=connections'}">${item.chat_id?'查看原任务':'查看浏览器'}</a>`;
-      return `<div class="handoff-controls">${primary}${action('resume','交还助手')}${!item.parked&&item.chat_id&&item.task_id?`<details class="handoff-more"><summary aria-label="更多处理操作" title="更多操作"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div class="handoff-menu">${action('park','暂不处理')}</div></details>`:''}</div>`;
+      return `<div class="handoff-controls">${primary}${action('resume','已完成')}${!item.parked&&item.chat_id&&item.task_id?more([action('park','稍后再说','menu-item')]):''}</div>`;
     }
     if(item.kind!=='autopilot')return '';
     const id=esc(item.id),button=(action,label,style='quiet')=>`<button type="button" class="handoff-action handoff-${style}" data-decision="${action}" data-key="${id}">${label}</button>`;
+    const openDm=item.url?`<a class="handoff-action handoff-menu-item" href="${esc(item.url)}" data-handoff="${esc(JSON.stringify({kind:'autopilot',id:item.id}))}">打开私信看看</a>`:'';
+    const pause=button('defer','暂停这段对话','menu-item');
     if(item.requires_check){
-      const target=esc(JSON.stringify({kind:'autopilot',id:item.id}));
-      const checks=sendChecks(item);
-      return `<div class="handoff-controls"><a class="handoff-action handoff-primary" href="/dossier?key=${encodeURIComponent(item.id)}" data-handoff="${target}">核对网页发送结果</a>${checks?`<div class="send-check-list">${checks}</div>`:''}</div>`;
+      // One question per pending send: show the message, answer in place.
+      const job=(Array.isArray(item.send_checks)?item.send_checks:[])[0];
+      if(!job)return `<div class="handoff-controls"><a class="handoff-action handoff-primary" href="/dossier?key=${encodeURIComponent(item.id)}">核对发送结果</a></div>`;
+      const rest=item.send_checks.length-1;
+      return `<div class="handoff-proposal"><p class="handoff-question">这条发出去了吗？${rest?`<span class="handoff-rest">还有 ${rest} 条</span>`:''}</p><p class="handoff-draft">${esc(String(job.reply||'').length>120?String(job.reply).slice(0,120)+'…':String(job.reply||''))}</p></div>
+        <div class="handoff-controls"><button type="button" class="handoff-action handoff-primary" data-check-job="${esc(job.id)}" data-check-outcome="sent">发出去了</button><button type="button" class="handoff-action handoff-quiet" data-check-job="${esc(job.id)}" data-check-outcome="not_sent">没发出去</button>${more([openDm].filter(Boolean))}</div>`;
     }
     const search=['contact_not_found','contact_lookup_timeout'].includes(item.blocker);
-    return `<div class="handoff-controls">${button(search?'search_global':'resume',search?'全局搜索':'交还助手','primary')}<details class="handoff-more"><summary aria-label="更多处理操作" title="更多操作"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div class="handoff-menu">${search?button('resume','交还助手','menu-item'):''}${button('note','捎句话','menu-item')}${button('defer','暂不处理','menu-item')}${button('ignore','忽略此会话','menu-item')}</div></details></div>`;
+    if(search){
+      return `<div class="handoff-controls">${button('search_global','全局搜索','primary')}${button('skip','不用回')}${more([button('note','账号不对，告诉助手','menu-item'),pause])}</div>`;
+    }
+    drafts.set(item.job||item.id,item);
+    const tier=item.tier==='must'?'<span class="handoff-tier handoff-tier-must">必须你来</span>':'';
+    const brief=`<div class="handoff-proposal">${tier}${item.question?`<p class="handoff-question">${esc(item.question)}</p>`:''}${item.draft?`<p class="handoff-draft"><span>建议回复</span>${esc(item.draft)}</p>`:''}${item.holding_sent?`<p class="handoff-holding">已先回复对方：${esc(item.holding_sent)}</p>`:''}</div>`;
+    const primary=`<button type="button" class="handoff-action handoff-primary" data-approve="${esc(item.job||item.id)}" data-approve-key="${id}">${item.draft?'确认回复':'写回复'}</button>`;
+    return `${item.question||item.draft||item.holding_sent||tier?brief:''}<div class="handoff-controls">${primary}${button('skip','不用回')}${more([openDm,button('note','让助手按我的意思重写','menu-item'),pause].filter(Boolean))}</div>`;
   }
   const sendTime=job=>{
     const value=job.updated||job.created;
@@ -104,7 +118,7 @@
         </div>
         <div class="send-check-tabs" role="tablist" aria-label="待核对消息" hidden></div>
         <p class="send-check-message"></p>
-        <p class="send-check-note">先在网页确认这条消息的实际状态，再记录结果。记录后会保持会话暂停，不会自动重发。</p>
+        <p class="send-check-note">先在网页确认这条消息的实际状态，再记录结果。记录后值班继续；确认未发出时，助手会重新处理这段私信，不会原样重发。</p>
         <p class="send-check-error" role="alert" hidden></p>
       </div>
       <footer class="send-check-foot">
@@ -146,7 +160,7 @@
     try{
       const result=await api('/api/autopilot/verify-send',{job,outcome},15000);
       if(result.error)throw Error(result.error||'记录失败，请重试');
-      notify(outcome==='sent'?'已记录：这条消息确认已发出；会话保持暂停，可在档案中恢复跟进':'已记录：这条消息确认未发出；会话保持暂停，可在档案中恢复跟进');
+      notify(outcome==='sent'?'已记录：这条消息确认已发出，值班继续':'已记录：这条消息没有发出，助手会重新处理这段私信');
       const itemKey=dialog?.dataset.sendItem;
       const jobs=sendJobs.get(itemKey);
       if(jobs){const at=jobs.findIndex(entry=>entry.id===job);if(at>=0)jobs.splice(at,1);if(!jobs.length)sendJobs.delete(itemKey);}
@@ -170,11 +184,11 @@
     }
   });
 
-  async function decide(key,decision,note=''){
+  async function decide(key,decision,note='',remember=false){
     const path=decision==='takeover'?'/api/browser/take-control':'/api/autopilot/resolve';
-    const result=await api(path,{key,decision,note,status:['defer','ignore'].includes(decision)?'paused':'active'});
+    const result=await api(path,{key,decision,note,remember,status:['defer','ignore'].includes(decision)?'paused':'active'});
     if(result.error)throw Error(result.error||'处理失败，请重试');
-    notify(decision==='takeover'?'自动操作已停止，控制权已交给你':result.status==='handoff'?(result.handoff_reason||'请先核对发送结果'):{resume:'已交还助手',note:'已把你的话交给助手',search_global:'已允许助手在该平台全局搜索',defer:'已暂缓，可在私信档案中恢复',ignore:'已忽略，不再自动处理这段会话'}[decision]);
+    notify(decision==='takeover'?'自动操作已停止，控制权已交给你':result.status==='handoff'?(result.handoff_reason||'请先核对发送结果'):{resume:'已交还助手',note:'已把你的话交给助手',search_global:'已允许助手在该平台全局搜索',defer:'已暂停这段对话，可在私信档案中恢复',skip:'好的，这条不回了，之后的消息助手照常处理',ignore:'已忽略，不再自动处理这段会话'}[decision]);
     window.dispatchEvent(new Event('kuplo:handoff-changed'));
     return result;
   }
@@ -182,14 +196,14 @@
     let dialog=document.querySelector('#handoff-note-dialog');
     if(!dialog){
       dialog=document.createElement('dialog');dialog.id='handoff-note-dialog';dialog.className='ui-chat-dialog';
-      dialog.innerHTML='<form><header><h2>给助手捎句话</h2></header><div class="dialog-body"><label for="handoff-note">补充信息或调整要求</label><textarea id="handoff-note" rows="4" maxlength="2000" required placeholder="例如：账号名字写错了，请改搜…"></textarea><p role="alert" hidden></p></div><footer><button type="button" data-dismiss>取消</button><button type="submit" class="wb-primary">交给助手</button></footer></form>';
+      dialog.innerHTML='<form><header><h2>给助手捎句话</h2></header><div class="dialog-body"><label for="handoff-note">补充信息或调整要求</label><textarea id="handoff-note" rows="4" maxlength="2000" required placeholder="例如：账号名字写错了，请改搜…"></textarea><label class="handoff-remember"><input type="checkbox" name="remember"> 存进知识库，以后同类问题直接用</label><p role="alert" hidden></p></div><footer><button type="button" data-dismiss>取消</button><button type="submit" class="wb-primary">交给助手</button></footer></form>';
       dialog.querySelectorAll('[data-dismiss]').forEach(b=>b.onclick=()=>dialog.close());
       document.body.append(dialog);
     }
-    dialog.querySelector('textarea').value='';dialog.querySelector('[role=alert]').hidden=true;
+    dialog.querySelector('textarea').value='';dialog.querySelector('[name=remember]').checked=false;dialog.querySelector('[role=alert]').hidden=true;
     dialog.querySelector('form').onsubmit=async event=>{
       event.preventDefault();const submit=dialog.querySelector('[type=submit]');submit.disabled=true;
-      try{await decide(key,'note',dialog.querySelector('textarea').value);dialog.close();}
+      try{await decide(key,'note',dialog.querySelector('textarea').value,dialog.querySelector('[name=remember]').checked);dialog.close();}
       catch(error){const message=dialog.querySelector('[role=alert]');message.textContent=error.message;message.hidden=false;}
       finally{submit.disabled=false;}
     };
@@ -205,6 +219,36 @@
       window.dispatchEvent(new Event('kuplo:handoff-changed'));
       window.creatoropsRefreshTasks?.();
     }catch(error){notify(error.message);}finally{control.disabled=false;}
+  });
+  function approveDialog(key,job){
+    const item=drafts.get(job)||drafts.get(key)||{};
+    let dialog=document.querySelector('#handoff-approve-dialog');
+    if(!dialog){
+      dialog=document.createElement('dialog');dialog.id='handoff-approve-dialog';dialog.className='ui-chat-dialog';
+      dialog.innerHTML='<form><header><h2>确认回复</h2></header><div class="dialog-body"><p class="handoff-approve-context"></p><p class="handoff-question"></p><label for="handoff-approve-text">发给对方的内容（可以修改）</label><textarea id="handoff-approve-text" rows="5" maxlength="4000" required></textarea><label class="handoff-remember"><input type="checkbox" name="remember"> 存进知识库，以后同类问题直接这样回</label><p role="alert" hidden></p></div><footer><button type="button" data-dismiss>取消</button><button type="submit" class="wb-primary">确认并发送</button></footer></form>';
+      dialog.querySelectorAll('[data-dismiss]').forEach(b=>b.onclick=()=>dialog.close());
+      document.body.append(dialog);
+    }
+    dialog.querySelector('.handoff-approve-context').textContent=[item.recipient?`@${item.recipient}`:'',item.last_in?`对方：${item.last_in}`:''].filter(Boolean).join(' · ');
+    const question=dialog.querySelector('.handoff-question');question.textContent=item.question||'';question.hidden=!item.question;
+    const area=dialog.querySelector('textarea');area.value=item.draft||'';
+    dialog.querySelector('[name=remember]').checked=false;dialog.querySelector('[role=alert]').hidden=true;
+    dialog.querySelector('form').onsubmit=async event=>{
+      event.preventDefault();const submit=dialog.querySelector('[type=submit]');submit.disabled=true;
+      try{
+        if(/【待确认[:：]/.test(area.value))throw Error('还有【待确认】的内容，请先补全');
+        const result=await api('/api/autopilot/approve',{key,job:item.job||'',text:area.value,remember:dialog.querySelector('[name=remember]').checked});
+        if(result.error)throw Error(result.error||'处理失败，请重试');
+        notify(result.remembered?'已确认，助手会按节奏发出，并已存进知识库':'已确认，助手会按节奏发出');
+        dialog.close();window.dispatchEvent(new Event('kuplo:handoff-changed'));
+      }catch(error){const message=dialog.querySelector('[role=alert]');message.textContent=error.message;message.hidden=false;}
+      finally{submit.disabled=false;}
+    };
+    dialog.showModal();area.focus();
+  }
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-approve]');if(!button)return;
+    event.preventDefault();event.stopPropagation();closeMenus();approveDialog(button.dataset.approveKey,button.dataset.approve);
   });
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-decision]');if(!button||button.disabled)return;
@@ -228,8 +272,13 @@
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-send-check]');if(!button||button.disabled)return;
     event.preventDefault();
-    if(!window.confirm('请先在网页核对这条消息。确认后会记录结果并保持会话暂停，是否继续？'))return;
+    if(!window.confirm('请先在网页核对这条消息。确认后会记录结果并继续值班，是否继续？'))return;
     await recordSendCheck(button.dataset.sendCheck,button.dataset.sendOutcome,button);
+  });
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-check-job]');if(!button||button.disabled)return;
+    event.preventDefault();event.stopPropagation();
+    await recordSendCheck(button.dataset.checkJob,button.dataset.checkOutcome,button);
   });
   window.creatoropsHandoff={open,controls,decide};
   if(window.dispatchEvent&&typeof Event==='function')window.dispatchEvent(new Event('kuplo:handoff-ready'));

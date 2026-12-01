@@ -6,7 +6,7 @@
   let parentShell = null;
   if (embedded) { try { parentShell = parent.creatoropsShell; } catch {} }
   window.creatoropsHostShell = parentShell;
-  const routes = {home:'/',rules:'/rules',dashboard:'/overview',discovery:'/discovery',library:'/static/workbench.html?view=library',templates:'/static/workbench.html?view=templates',monitor:'/autopilot',records:'/static/workbench.html?view=records',connections:'/static/workbench.html?view=connections'};
+  const routes = {home:'/',rules:'/rules',dashboard:'/overview',discovery:'/discovery',library:'/static/workbench.html?view=library',templates:'/static/workbench.html?view=templates',monitor:'/autopilot',records:'/static/workbench.html?view=records',debug:'/debug',connections:'/static/workbench.html?view=connections'};
   const workbenchView = new URLSearchParams(location.search).get('view');
   const current = document.body.dataset.view || (location.pathname.includes('workbench') && workbenchView) || (document.querySelector('.search-panel') ? 'discovery' : 'dashboard');
   const hostOrigin = new URLSearchParams(location.search).get('parent') || (document.referrer ? new URL(document.referrer).origin : null);
@@ -27,7 +27,7 @@
   });
   if (document.head && !document.querySelector('#kuplo-handoff-actions')) {
     const script=document.createElement('script');script.id='kuplo-handoff-actions';
-    script.src='/static/handoff-actions.js?v=1';(document.head||document.body).append(script);
+    script.src='/static/handoff-actions.js?v=6';(document.head||document.body).append(script);
   }
   if (embedded) {
     document.body.classList.add('embed');
@@ -88,11 +88,12 @@
     trash:'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',
     pin:'M9 3h6l-1 6 3 3v2h-4v7l-2-2v-5H7v-2l3-3z',
     star:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',
+    debug:'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
     more:'M7.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0 M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0 M19.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0',
   };
   const icon = key => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>`;
   const spaces = [['monitor','私信','chat'],['rules','剧本','rules'],['library','知识库','book'],['discovery','创作者','creators']];
-  const menu = [['connections','设置','settings'],['templates','任务模板','templates'],['records','操作记录','log']];
+  const menu = [['connections','设置','settings'],['templates','任务模板','templates'],['records','操作记录','log'],['debug','值班调试','debug']];
   // The duty assistant's swept hair and blue headset are the Kuplo mascot.
   const mark = `<span class="ui-mark"><img src="/static/art/kuplo-mark.png" alt="" width="24" height="24"></span>`;
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -121,7 +122,7 @@
     <label class="ui-search" id="rail-archive-search-box" hidden>${icon('search')}<input id="rail-archive-search" type="search" placeholder="搜索私信档案" aria-label="搜索私信档案" autocomplete="off"></label>
     <div class="ui-rail-lists" data-pane="tasks"><div class="ui-task-pane"><div id="rail-task-scroll" tabindex="0" role="region" aria-label="任务列表，可滚动"><div id="rail-tasks" aria-label="任务"></div></div><span class="ui-scroll-hint" id="rail-task-more" aria-hidden="true" hidden></span></div><section class="ui-archive-pane" aria-label="私信档案分区"><div id="rail-archives" tabindex="0" role="region" aria-label="私信档案列表，可滚动"></div><span class="ui-scroll-hint" id="rail-archive-more" aria-hidden="true" hidden></span></section></div>
     <footer>
-      <button class="ui-account" id="rail-account" aria-haspopup="menu" aria-expanded="false"><span class="ui-avatar">K</span><span id="rail-brand">Kuplo</span>${icon('settings')}</button>
+      <button class="ui-account" id="rail-account" aria-haspopup="menu" aria-expanded="false" aria-label="更多">${icon('more')}<span>更多</span></button>
       <div class="ui-menu" id="rail-menu" role="menu" hidden>
         ${menu.map(([id,label,key]) => `<a role="menuitem" href="${routes[id]}" ${id===current?'aria-current="page"':''}>${icon(key)}<span>${label}</span></a>`).join('')}
         <hr>
@@ -200,6 +201,9 @@
   accountBtn.onclick = event => { event.stopPropagation(); setMenu(menuEl.hidden); };
   document.addEventListener('click', event => { if (!menuEl.hidden && !menuEl.contains(event.target)) setMenu(false); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') setMenu(false); });
+  // Clicks inside the page frame never reach this document; the rail window
+  // losing focus is the signal that the person clicked somewhere else.
+  window.addEventListener('blur', () => setMenu(false));
 
   const themeBtn = rail.querySelector('#web-theme');
   const paintTheme = () => { const dark = document.documentElement.dataset.theme === 'dark'; themeBtn.innerHTML = `${icon(dark ? 'sun' : 'moon')}<span>${dark ? '浅色模式' : '深色模式'}</span>`; };
@@ -439,6 +443,6 @@
 
   fetch('/api/config').then(r => r.ok ? r.json() : null).then(data => {
     const brand = String(data?.brand || '').trim();
-    if (brand) { rail.querySelector('#rail-brand').textContent = brand; rail.querySelector('.ui-avatar').textContent = brand.slice(0, 1).toUpperCase(); }
+    if (brand) rail.querySelector('#rail-account').title = brand;
   }).catch(() => {});
 })();

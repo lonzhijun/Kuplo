@@ -94,21 +94,36 @@ if(view==='connections'){
  $('.wb-heading').after(sections);document.body.dataset.settings='channels';
  sections.querySelectorAll('button').forEach(button=>button.onclick=()=>{document.body.dataset.settings=button.dataset.settings;sections.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));});
  const browser=document.createElement('section');browser.id='browser-settings';sections.after(browser);window.creatoropsBrowserPanel(browser);
- const model=document.createElement('section');model.className='wb-model-settings';model.innerHTML='<div class="wb-section-head"><h2>模型服务</h2><p id="model-copy">密钥只保存在这个 Kuplo 里，不会回显，也不会读取其他程序留下的密钥。</p></div><form id="model-form"><label><span>API Key</span><input name="key" type="password" autocomplete="off" placeholder="sk-…" required></label><button class="wb-primary">保存并继续</button><button type="button" class="wb-button" id="test-model">测试连接</button><p role="status"></p></form>';
+ const model=document.createElement('section');model.className='wb-model-settings';model.innerHTML='<div class="wb-section-head"><h2>模型服务</h2><p id="model-copy">密钥只保存在这个 Kuplo 里，不会读取其他程序留下的密钥。</p></div><div class="key-saved" id="model-saved" hidden><div><span>已保存的密钥</span><code id="model-preview"></code><small id="model-storage"></small></div><div class="key-saved-actions"><button type="button" class="wb-button btn-sm" id="model-test-saved">测试连接</button><button type="button" class="wb-button btn-sm" id="model-replace">更换密钥</button></div></div><form id="model-form"><label><span>API Key</span><input name="key" type="password" autocomplete="off" placeholder="sk-…" required></label><button class="wb-primary">保存并继续</button><button type="button" class="wb-button" id="test-model">测试连接</button><p role="status"></p></form>';
  browser.after(model);
- api('/api/setup').then(status=>{model.querySelector('[role=status]').textContent=status.model?'这个 Kuplo 已保存密钥，可以测试连接':'这个 Kuplo 还没有密钥，保存后才能开始';}).catch(()=>{});
- model.querySelector('form').onsubmit=async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;try{await api('/api/model',Object.fromEntries(new FormData(event.target)));event.target.reset();model.querySelector('[role=status]').textContent='已保存';if(sessionStorage.getItem('creatorops.resumeTask'))window.creatoropsOpen('/');}catch(error){model.querySelector('[role=status]').textContent=error.message;}finally{button.disabled=false;}};
+ const storageText=kind=>kind==='keychain'?'已加密保存在 macOS 钥匙串':'保存在本机（仅你可读）';
+ const loadModel=()=>api('/api/model').then(status=>{
+   const saved=model.querySelector('#model-saved'),form=model.querySelector('#model-form');
+   saved.hidden=!status.configured;form.hidden=!!status.configured;
+   model.querySelector('#model-preview').textContent=status.preview||'••••';
+   model.querySelector('#model-storage').textContent=storageText(status.storage)+(status.updated?` · ${String(status.updated).slice(0,10)}`:'');
+   model.querySelector('[role=status]').textContent=status.configured?'':'这个 Kuplo 还没有密钥，保存后才能开始';
+ }).catch(()=>{});
+ loadModel();
+ model.querySelector('#model-replace').onclick=()=>{model.querySelector('#model-form').hidden=false;model.querySelector('[name=key]').focus();};
+ model.querySelector('form').onsubmit=async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;try{await api('/api/model',Object.fromEntries(new FormData(event.target)));event.target.reset();model.querySelector('[role=status]').textContent='已保存';loadModel();if(sessionStorage.getItem('creatorops.resumeTask'))window.creatoropsOpen('/');}catch(error){model.querySelector('[role=status]').textContent=error.message;}finally{button.disabled=false;}};
  model.querySelector('form').addEventListener('invalid',event=>{event.preventDefault();model.querySelector('[role=status]').textContent='请输入模型 API Key';},true);
+ model.querySelector('#model-test-saved').onclick=async event=>{
+   // The form (and its status line) is hidden while a key is saved; report here.
+   const button=event.target,note=model.querySelector('#model-storage');button.disabled=true;note.textContent='正在测试连接…';
+   try{const result=await api('/api/model/test',{});note.textContent='连接成功，可用模型：'+result.models.join('、');}
+   catch(error){note.textContent=error.message;}finally{button.disabled=false;}
+ };
  model.querySelector('#test-model').onclick=async event=>{
    const button=event.target;button.disabled=true;model.querySelector('[role=status]').textContent='正在测试连接…';
    try{const result=await api('/api/model/test',{key:model.querySelector('[name=key]').value});model.querySelector('[role=status]').textContent='连接成功，可用模型：'+result.models.join('、')+'。这次仅验证连接，未修改配置。';}
    catch(error){model.querySelector('[role=status]').textContent=error.message;}finally{button.disabled=false;}
  };
  const keys=document.createElement('section');keys.className='wb-model-settings wb-keys';
- keys.innerHTML='<div class="wb-section-head"><h2>API 连接</h2><p>想让助手接入某个服务的官方 API（X、邮件、表格、CRM……），直接在对话里告诉它并给出 key，它会存在这里并自己写好调用工具。也可以在这里手动添加。密钥只保存在本机，不会回显。</p></div><div class="key-list" id="key-list"></div><form id="key-form"><label><span>名称</span><input name="name" placeholder="X_API_KEY" required pattern="[A-Za-z][A-Za-z0-9_]+"></label><label><span>密钥</span><input name="value" type="password" autocomplete="off" required></label><label><span>用途</span><input name="note" placeholder="X 官方 API"></label><button class="wb-primary">保存</button><p role="status"></p></form>';
+ keys.innerHTML='<div class="wb-section-head"><h2>API 连接</h2><p>想让助手接入某个服务的官方 API（X、邮件、表格、CRM……），直接在对话里告诉它并给出 key，它会存在这里并自己写好调用工具。也可以在这里手动添加。</p></div><div class="key-list" id="key-list"></div><form id="key-form"><label><span>名称</span><input name="name" placeholder="X_API_KEY" required pattern="[A-Za-z][A-Za-z0-9_]+"></label><label><span>密钥</span><input name="value" type="password" autocomplete="off" required></label><label><span>用途</span><input name="note" placeholder="X 官方 API"></label><button class="wb-primary">保存</button><p role="status"></p></form>';
  model.after(keys);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const loadKeys=()=>api('/api/secrets').then(d=>{const list=keys.querySelector('#key-list');list.innerHTML=d.items.length?d.items.map(k=>`<div class="key-row"><code>${esc(k.name)}</code><span>${esc(k.note||'')}</span><small>${esc(k.preview)}</small><button type="button" class="text-btn btn-sm btn-danger" data-key="${esc(k.name)}">删除</button></div>`).join(''):'<p class="key-empty">还没有保存的 API 密钥</p>';list.querySelectorAll('[data-key]').forEach(b=>b.onclick=async()=>{if(!confirm('删除 '+b.dataset.key+'？助手将无法再使用它。'))return;await api('/api/secrets/delete',{name:b.dataset.key});loadKeys();});}).catch(()=>{});
+ const loadKeys=()=>api('/api/secrets').then(d=>{const list=keys.querySelector('#key-list');list.innerHTML=(d.items.length?`<p class="key-storage">${esc(storageText(d.storage))}，这里只显示前后几位</p>`:'')+(d.items.length?d.items.map(k=>`<div class="key-row"><code>${esc(k.name)}</code><span>${esc(k.note||'')}</span><small class="key-mask">${esc(k.preview)}</small><button type="button" class="text-btn btn-sm btn-danger" data-key="${esc(k.name)}">删除</button></div>`).join(''):'<p class="key-empty">还没有保存的 API 密钥</p>');list.querySelectorAll('[data-key]').forEach(b=>b.onclick=async()=>{if(!confirm('删除 '+b.dataset.key+'？助手将无法再使用它。'))return;await api('/api/secrets/delete',{name:b.dataset.key});loadKeys();});}).catch(()=>{});
  loadKeys();
  keys.querySelector('form').onsubmit=async event=>{event.preventDefault();const status=keys.querySelector('[role=status]');try{await api('/api/secrets',Object.fromEntries(new FormData(event.target)));event.target.reset();status.textContent='已保存';loadKeys();}catch(error){status.textContent=error.message;}};
  const sources=document.createElement('section');sources.className='wb-model-settings wb-sources';

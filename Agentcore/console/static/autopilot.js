@@ -95,7 +95,7 @@
     $('#ap-toggle').dataset.on = String(on);
     $('#ap-toggle b').textContent = on ? (s.browser_handoff?.kind==='browser_control'?'交还助手':'停止并接管') : (hasInbox ? '开始值班' : '先添加收件箱');
     const st = $('#ap-status'); st.dataset.state = on ? s.status : 'off';
-    st.querySelector('span').textContent = statusText[on ? s.status : 'off'] || s.status;
+    st.querySelector('span').textContent = (statusText[on ? s.status : 'off'] || s.status) + (s.config.dry_run ? '（演练模式，不会真的发出）' : '');
     const empty = !(s.config.channels || []).length;
     $('#ap-setup').hidden = !empty; $('#office').hidden = empty; $('#ap-history').hidden = empty;
     $('#ap-reach').hidden = !on;
@@ -206,6 +206,7 @@
     form.allowlist.value = (c.allowlist || []).join(', '); setAudience(c.audience);
     form.workers.value = c.workers; $('#workers-value').textContent = c.workers;
     form.followup_enabled.checked = c.followup.enabled; form.after_hours.value = c.followup.after_hours; form.max.value = c.followup.max;
+    form.group_mentions.checked = c.groups === 'mentions'; form.holding_after_minutes.value = c.holding_after_minutes ?? 30;
     form.read_min.value = c.pace.read_min; form.read_max.value = c.pace.read_max;
     form.hours_enabled.checked = c.hours.enabled; form.start.value = c.hours.start; form.end.value = c.hours.end;
     $('#ap-form-note').textContent = ''; dlg.showModal();
@@ -226,6 +227,8 @@
         followup: {enabled: form.followup_enabled.checked, after_hours: Number(form.after_hours.value) || 24, max: Number(form.max.value) || 0},
         pace: {read_min: Number(form.read_min.value) || 0, read_max: Math.max(Number(form.read_max.value) || 0, Number(form.read_min.value) || 0)},
         hours: {enabled: form.hours_enabled.checked, start: form.start.value || '09:00', end: form.end.value || '23:00'},
+        groups: form.group_mentions.checked ? 'mentions' : 'archive',
+        holding_after_minutes: Math.max(0, Number(form.holding_after_minutes.value) || 0),
       }));
       dlg.close(); notify('值班设置已保存');
       if(added.length){

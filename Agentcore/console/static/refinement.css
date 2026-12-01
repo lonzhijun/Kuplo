@@ -434,3 +434,19 @@ body.embed :is(button, a, label, summary, h1, .tabs) {
 .ui-nav .ui-new, .ui-nav .ui-needs { padding-right: 8px; }
 /* The directory's inbox marks start on the page's content edge, like the search box above. */
 #dossier-channels { margin-left: -6px; }
+
+/* A handoff that arrives with a question and a draft reply. */
+:is(.need-actions, .row-actions, .lead-actions, #dossier-handoff):has(.handoff-proposal) { flex-wrap: wrap; }
+.handoff-proposal { flex: 1 1 100%; display: grid; gap: 6px; margin: 2px 0 4px; min-width: 0; }
+.handoff-proposal p { margin: 0; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.handoff-question { color: var(--text); font-weight: 500; }
+.handoff-draft { padding: 8px 10px; border-radius: 8px; background: var(--fill-hover); color: var(--text-2); white-space: pre-wrap; }
+.handoff-draft > span { display: block; font-size: 12px; color: var(--text-3); }
+.handoff-holding { font-size: 12px; color: var(--text-3); }
+.handoff-tier { justify-self: start; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.handoff-tier-must { color: var(--red); box-shadow: inset 0 0 0 1px currentColor; }
+.handoff-remember { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-2); }
+.handoff-approve-context { margin: 0 0 6px; font-size: 13px; color: var(--text-3); overflow-wrap: anywhere; }
+#handoff-approve-dialog .handoff-question { margin: 0 0 8px; }
+.need-quote { display: block; margin-top: 2px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
+.handoff-rest { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--text-3); }

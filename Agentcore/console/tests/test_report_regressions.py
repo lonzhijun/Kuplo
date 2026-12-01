@@ -49,16 +49,17 @@ class ReportRegressions(unittest.TestCase):
         self.ap.verify_send('j1', 'sent')
         self.assertEqual(self.ap.handled, 1)
 
-    def test_verified_not_sent_never_resends_until_user_resumes(self):
+    def test_verified_not_sent_resumes_duty_without_resending_the_same_job(self):
         self.uncertain()
         self.ap.verify_send('j1', 'not_sent')
         self.assertEqual(self.ap.jobs['j1']['status'], 'cancelled')
-        self.assertEqual(self.ap.conversations['one']['status'], 'paused')
-        self.assertFalse(self.ap._eligible(self.ap.jobs['j1']))
+        # The person has looked at the page: duty resumes, the old job never resends itself.
+        self.assertEqual(self.ap.conversations['one']['status'], 'active')
+        self.assertNotIn(self.ap.jobs['j1']['status'], {'ready', 'sending', 'queued'})
         self.ap.resolve('one',decision='resume')
         self.assertEqual(self.ap.jobs['j1']['status'],'queued')
 
-    def test_verification_returns_matching_browser_without_resuming_conversation(self):
+    def test_verification_returns_matching_browser_and_resumes_duty(self):
         from browser_workspace import BrowserWorkspace
         self.uncertain()
         browser=BrowserWorkspace(Path(self.tmp.name)/'browser',cli=[])
@@ -67,7 +68,8 @@ class ReportRegressions(unittest.TestCase):
         with patch.object(server,'AUTOPILOT',self.ap),patch.object(server,'BROWSER',browser),patch.object(server,'STATE',Path(self.tmp.name)),patch.object(browser,'invoke',return_value=''):
             server.verify_autopilot_send({'job':'j1','outcome':'not_sent'})
         self.assertEqual(browser.status()['state'],'ready')
-        self.assertEqual(self.ap.conversations['one']['status'],'paused')
+        self.assertEqual(self.ap.conversations['one']['status'],'active')
+        self.assertEqual(self.ap.jobs['j1']['status'],'cancelled')
 
     def test_a_second_uncertain_attempt_requires_a_new_verification(self):
         self.uncertain()
@@ -214,6 +216,29 @@ class ProfileAndModelRegressions(unittest.TestCase):
         with patch.object(server.urllib.request,'urlopen',side_effect=error):
             with self.assertRaisesRegex(ValueError,'API Key') as caught:server.test_model_connection({'key':'fixture-secret'})
         self.assertNotIn('fixture-secret',str(caught.exception))
+
+class RememberedAnswerTests(unittest.TestCase):
+    def test_remembered_answer_is_written_and_recorded_without_deadlocking(self):
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            knowledge = Path(tmp) / 'knowledge'
+            knowledge.mkdir()
+            class Store:
+                def __init__(self): self.knowledge = knowledge
+                def write(self, kind, name, text): (self.knowledge / name).write_text(text)
+            store, done = Store(), []
+            with patch.object(server, 'CONTENT', store), patch.object(server, 'STATE', Path(tmp)):
+                worker = threading.Thread(target=lambda: done.append(server.remember_answer(
+                    {'question':'周末几点开门？','answer':'周末十点开门','channel':'抖音','recipient':'小王'})), daemon=True)
+                worker.start(); worker.join(5)
+            self.assertFalse(worker.is_alive(), '记住答复时 LOCK 不可重入，不能在自己的锁里再调 record_event')
+            self.assertTrue(done)
+            text = (knowledge / server.REMEMBERED_DOC).read_text()
+            self.assertIn('## 周末几点开门？', text)
+            self.assertIn('周末十点开门', text)
+            self.assertIn('@小王', text)
+            self.assertIn('knowledge_remembered', (Path(tmp) / 'events.jsonl').read_text())
+
 
 class ReportHTTPRegressions(unittest.TestCase):
     def test_unknown_pages_show_recovery_link_and_unknown_api_stays_json(self):

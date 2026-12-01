@@ -1,0 +1,45 @@
+.debug { max-width: 1120px; }
+.debug-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.debug-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+#debug-error { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--fill-hover); color: var(--red); font-size: 13px; }
+.debug-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 8px 0 24px; }
+.debug-card { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.debug-card dt { font-size: 12px; color: var(--text-3); }
+.debug-card dd { margin: 2px 0 0; font-size: 15px; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+.debug-card p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.debug-warn { border-color: var(--red); }
+.debug-warn p { color: var(--text); }
+.debug-block { margin: 0 0 28px; }
+.debug-block h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+.debug-count { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--text-3); }
+.debug-muted { margin: 0; font-size: 13px; color: var(--text-3); }
+.debug-channel { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; }
+.debug-channel-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; font-size: 14px; }
+.debug-channel-head span { font-size: 12px; color: var(--text-3); }
+.debug-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 16px; margin: 0 0 8px; }
+.debug-kv dt { font-size: 12px; color: var(--text-3); }
+.debug-kv dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.debug-channel summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
+.debug-list { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+.debug-list span { color: var(--text-3); }
+.debug-tag { font-size: 11px; padding: 0 6px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-2); }
+.debug-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.debug-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.debug-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-3); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.debug-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.55; overflow-wrap: anywhere; max-width: 320px; }
+.debug-table tr:last-child td { border-bottom: 0; }
+.debug-table small { display: block; color: var(--text-3); font-size: 11px; }
+.debug-table code, .debug-kv code { font-size: 11px; white-space: pre-wrap; }
+.debug-status { display: inline-block; padding: 0 8px; border-radius: 10px; font-size: 12px; background: var(--fill-hover); white-space: nowrap; }
+.debug-status[data-s=handoff], .debug-status[data-s=failed] { color: var(--red); }
+.debug-filter input { width: 100%; max-width: 360px; margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; }
+.debug-trace { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
+.debug-trace li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.6; }
+.debug-trace li:last-child { border-bottom: 0; }
+.debug-trace time { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.debug-trace b { font-weight: 500; color: var(--text); min-width: 88px; }
+.debug-trace span { color: var(--text-2); overflow-wrap: anywhere; }
+.debug-trace i { font-style: normal; color: var(--text-3); margin-right: 4px; }
+.debug-trace li[data-kind=send_end], .debug-trace li[data-kind=desk_decision] { background: var(--fill-hover); }
+.debug-trace li[data-kind=error], .debug-trace li[data-kind=submit_refused] b { color: var(--red); }
+@media (max-width: 640px) { .debug-head-actions { width: 100%; } }

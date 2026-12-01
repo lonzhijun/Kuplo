@@ -57,6 +57,7 @@ from creator_actions import CreatorActions
 from autopilot import Autopilot  # noqa: E402
 from content import Content  # noqa: E402
 from secrets_store import Secrets  # noqa: E402
+from vault import default_vault, mask  # noqa: E402
 STATIC = CONSOLE / "static"
 DSH = AGENTCORE / "runtime" / "node_modules" / ".bin" / "dsh"
 os.environ.setdefault("CREATOROPS_BROWSER_STATE", str(STATE / "browser"))
@@ -107,7 +108,7 @@ def write_json(path: Path, value) -> None:
 
 
 CONTENT = Content(Path(os.environ.get('CREATOROPS_CONTENT') or (STATE / 'content')))
-SECRETS = Secrets(STATE / 'secrets.json')
+SECRETS = Secrets(STATE / 'secrets.json', vault=default_vault(PATHS.home, STATE / 'secrets.values.json'))
 
 
 def write_workflow_auth():
@@ -129,10 +130,42 @@ def clear_workflow_auth():
         Path(filename).unlink(missing_ok=True)
 
 
+_VAULTS = {}
+MODEL_SECRET = 'DEEPSEEK_API_KEY'
+
+
+def key_vault():
+    """Keychain in the installed app, a 0600 file under STATE otherwise."""
+    fallback = STATE / 'keys.json'
+    vault = _VAULTS.get(fallback)
+    if vault is None:
+        vault = _VAULTS[fallback] = default_vault(PATHS.home, fallback)
+    return vault
+
+
+def model_status() -> dict:
+    saved = read_json(STATE / 'model.json', {})
+    saved = saved if isinstance(saved, dict) else {}
+    configured = bool(model_key())
+    if configured:
+        saved = read_json(STATE / 'model.json', {})  # re-read: a legacy key may just have migrated
+    return {'configured': configured, 'preview': saved.get('preview') if configured else None,
+            'updated': saved.get('updated') if configured else None, 'storage': key_vault().kind}
+
+
 def model_key() -> str:
     """The only model credential Kuplo will use: the key saved in this home."""
     saved = read_json(STATE / 'model.json', {})
-    key = saved.get('key') if isinstance(saved, dict) else ''
+    if not isinstance(saved, dict) or not saved:
+        return ''
+    key = saved.get('key')
+    if isinstance(key, str) and key.strip():
+        # Earlier versions stored the key here in plain text; move it to the vault.
+        with WORKFLOW_LOCK:
+            key_vault().set(MODEL_SECRET, key.strip())
+            write_json(STATE / 'model.json', {'preview': mask(key.strip()), 'updated': saved.get('updated') or datetime.now().isoformat(timespec='seconds')})
+            (STATE / 'model.json').chmod(0o600)
+    key = key_vault().get(MODEL_SECRET)
     if not isinstance(key, str):
         return ''
     key = key.strip()
@@ -167,6 +200,30 @@ def knowledge_text() -> str:
     for f in docs:
         out.append(f"\n===== knowledge/{f.name} =====\n{f.read_text()[:4000]}")
     return "\n".join(out)[:14000]
+
+
+def knowledge_corpus() -> str:
+    """All knowledge documents for passage selection; bounded only as a safety net."""
+    out = []
+    for f in sorted(CONTENT.knowledge.glob("*.md")):
+        out.append(f"\n===== knowledge/{f.name} =====\n{f.read_text()[:60000]}")
+    return "\n".join(out)[:300000]
+
+
+REMEMBERED_DOC = "用户确认的答复.md"
+
+
+def remember_answer(item):
+    """Append a person-confirmed answer so the same question needs no handoff next time."""
+    path = CONTENT.knowledge / REMEMBERED_DOC
+    with LOCK:
+        text = path.read_text() if path.exists() else "# 用户确认的答复\n\n> 在「需要你处理」里确认回复时勾选「存进知识库」，会记在这里。可以直接修改或删除。\n"
+        when = datetime.now().strftime("%Y-%m-%d")
+        question = (item.get("question") or "").strip() or "（未写明问题）"
+        text += f"\n## {question}\n{item.get('answer','').strip()}\n\n_来源：{item.get('channel') or ''} @{item.get('recipient') or ''}，{when}_\n"
+        CONTENT.write("knowledge", REMEMBERED_DOC, text)
+    # record_event takes LOCK itself; call it only after releasing it above.
+    record_event({"event": "knowledge_remembered", "name": REMEMBERED_DOC, "note": question[:120]})
 
 
 def library() -> dict:
@@ -217,7 +274,8 @@ def conversation_archive_snapshot(key):
 AUTOPILOT = Autopilot(STATE / 'autopilot', start_chat=_autopilot_chat, chat_status=_chat_status,
                       browser=BROWSER, record=record_event, stop_chat=AGENT_CHAT.stop,
                       identity_for=lambda channel,url: CONTENT.effective_identity(channel,url,AUTOPILOT.config['channels']),
-                      knowledge_for=lambda: knowledge_text(), autostart=False)
+                      knowledge_for=lambda: knowledge_corpus(), goal_for=lambda: CONTENT.goal().get('goal'),
+                      remember=remember_answer, direct_send=True, autostart=False)
 CREATOR_ACTIONS = CreatorActions(STATE / 'creator-actions', index=discovery_index, autopilot=AUTOPILOT)
 ONBOARDING = Onboarding(STATE / 'onboarding', browser=BROWSER, autopilot=AUTOPILOT, chat_lookup=AGENT_CHAT.get,
                         model_ready=lambda: bool(model_key()),
@@ -238,9 +296,10 @@ def save_model(body):
     if len(key) > 4096 or any(c.isspace() for c in key):
         raise ValueError('API Key 格式不正确')
     with WORKFLOW_LOCK:
-        write_json(STATE / 'model.json', {'key': key})
+        key_vault().set(MODEL_SECRET, key)
+        write_json(STATE / 'model.json', {'preview': mask(key), 'updated': datetime.now().isoformat(timespec='seconds')})
         (STATE / 'model.json').chmod(0o600)
-    return {'ok': True, 'configured': True}
+    return {'ok': True, 'configured': True, 'preview': mask(key)}
 
 
 def test_model_connection(body):
@@ -394,6 +453,25 @@ def verify_autopilot_send(body):
         return {'ok':True, 'job':job}
 
 
+def debug_snapshot():
+    """Debug mode: duty internals, browser state and the chats behind each run."""
+    data = AUTOPILOT.debug_snapshot()
+    browser = BROWSER.status()
+    data['browser'] = {k: browser.get(k) for k in ('state', 'mode', 'owner', 'message', 'background', 'handoff_task', 'handoff_url')}
+    ids = {j.get(k) for j in data['jobs'] for k in ('worker', 'sender', 'scanner')} | {(data.get('run') or {}).get('chat_id')}
+    chats = {}
+    for cid in ids - {None, ''}:
+        try:
+            chat = AGENT_CHAT.get(cid)
+        except ValueError:
+            continue
+        chats[cid] = {'title': chat.get('title'), 'status': chat.get('status'), 'updated': chat.get('updated')}
+    data['chats'] = chats
+    data['content'] = {'goal': bool(str(CONTENT.goal().get('goal') or '').strip()),
+                       'knowledge_docs': len(list(CONTENT.knowledge.glob('*.md')))}
+    return data
+
+
 def monitor_jobs():
     return {'jobs': [{'conversation_id': 'autopilot:' + h['id'], 'archive_key': h['id'],
                       'recipient': h['recipient'], 'platform': h.get('site'),
@@ -442,7 +520,21 @@ def open_handoff(body):
     raise ValueError('未找到这项待处理操作，请刷新列表后重试')
 
 
-def resolve_autopilot_handoff(key, status='active', *, note='', decision='resume'):
+def approve_autopilot_handoff(body):
+    with AUTOPILOT.lock:
+        conversation = AUTOPILOT.find_conversation(body.get('key', ''))
+        if not conversation:
+            raise ValueError('这段私信已不存在，请刷新列表')
+        key = conversation['key']
+    with BROWSER.commands:
+        current = BROWSER.status()
+        expected = {'chat_id': None, 'task_id': 'conversation-review:' + key}
+        if current['state'] == 'waiting_for_user' and current.get('handoff_task') == expected['task_id'] and not current.get('handoff_chat'):
+            BROWSER.resume(expected=expected)
+    return AUTOPILOT.approve(key, body.get('text', ''), remember=bool(body.get('remember')), job_id=str(body.get('job') or '') or None)
+
+
+def resolve_autopilot_handoff(key, status='active', *, note='', decision='resume', remember=False):
     with AUTOPILOT.lock:
         conversation=AUTOPILOT.find_conversation(key)
         if not conversation:raise ValueError('这段私信已不存在，请刷新列表')
@@ -452,7 +544,7 @@ def resolve_autopilot_handoff(key, status='active', *, note='', decision='resume
         expected={'chat_id':None,'task_id':'conversation-review:'+key}
         if current['state']=='waiting_for_user' and current.get('handoff_task')==expected['task_id'] and not current.get('handoff_chat'):
             BROWSER.resume(expected=expected)
-        return AUTOPILOT.resolve(key,status, note=note, decision=decision) if note or decision != 'resume' else AUTOPILOT.resolve(key,status)
+        return AUTOPILOT.resolve(key,status, note=note, decision=decision, remember=remember) if note or decision != 'resume' else AUTOPILOT.resolve(key,status)
 
 
 def take_user_control():
@@ -523,6 +615,7 @@ def browser_command(body):
                 raise ValueError('浏览器正在执行另一个任务，请先完成或停止该任务')
             BROWSER.release_owner(owner)
         action, args = body.get('action'), body.get('args') or []
+        AUTOPILOT.authorize_browser_action(actor, action, args)
         AUTOPILOT.browser_progress(actor, action, args)
         try:
             result = BROWSER.command(body)
@@ -975,10 +1068,12 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/agent/chat': lambda: agent_chat_snapshot(q.get('id', [''])[0]),
                 '/api/autopilot': lambda: AUTOPILOT.snapshot(),
                 '/api/autopilot/directory': lambda: AUTOPILOT.directory(),
+                '/api/debug': lambda: debug_snapshot(),
                 '/api/autopilot/conversation': lambda: conversation_archive_snapshot(q.get('key', [''])[0]),
                 '/api/content': lambda: CONTENT.overview(),
                 '/api/content/doc': lambda: CONTENT.read(q.get('kind', ['playbook'])[0], q.get('name', [''])[0]),
                 '/api/secrets': lambda: SECRETS.list(),
+                '/api/model': lambda: model_status(),
                 '/api/monitor': lambda: monitor_jobs(),
                 '/api/overview': lambda: browser_overview(),
                 '/api/bootstrap': lambda: browser_bootstrap(),
@@ -992,7 +1087,7 @@ class Handler(BaseHTTPRequestHandler):
             }
             if u.path in routes:
                 return self._json(routes[u.path]())
-            html_page = {'/dossier': 'dossier.html', '/rules': 'rules.html', '/autopilot': 'autopilot.html', '/discovery': 'discovery.html'}.get(u.path)
+            html_page = {'/debug': 'debug.html', '/dossier': 'dossier.html', '/rules': 'rules.html', '/autopilot': 'autopilot.html', '/discovery': 'discovery.html'}.get(u.path)
             if html_page:
                 return self._send(200, (STATIC / html_page).read_bytes(), 'text/html; charset=utf-8')
             if u.path in {"/", "/overview"}:
@@ -1086,7 +1181,8 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/autopilot/outreach': lambda: AUTOPILOT.outreach(body),
                 '/api/autopilot/reply': lambda: AUTOPILOT.reply(body),
                 '/api/autopilot/classify': lambda: AUTOPILOT.classify_conversation(body.get('key', ''), body.get('conversation_type')),
-                '/api/autopilot/resolve': lambda: resolve_autopilot_handoff(body.get('key', ''), body.get('status', 'active'), note=body.get('note', ''), decision=body.get('decision', 'resume')),
+                '/api/autopilot/resolve': lambda: resolve_autopilot_handoff(body.get('key', ''), body.get('status', 'active'), note=body.get('note', ''), decision=body.get('decision', 'resume'), remember=bool(body.get('remember'))),
+                '/api/autopilot/approve': lambda: approve_autopilot_handoff(body),
                 '/api/model/test': lambda: test_model_connection(body),
                 '/api/model': lambda: save_model(body),
                 '/api/workspace': lambda: workspace_state(body),

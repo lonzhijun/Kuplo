@@ -9,10 +9,10 @@
 <script src="/static/client.js?v=1"></script>
 <link rel="stylesheet" href="/static/workspace.css?v=53">
 <link rel="stylesheet" href="/static/autopilot.css?v=51">
-<link rel="stylesheet" href="/static/refinement.css?v=19">
+<link rel="stylesheet" href="/static/refinement.css?v=22">
 </head>
 <body data-view="monitor">
-<script src="/static/ui.js?v=57"></script>
+<script src="/static/ui.js?v=60"></script>
 <main class="page ap">
   <header class="page-head ap-head">
     <div>
@@ -97,6 +97,11 @@
         <label>最多跟进几次<input type="number" name="max" min="0" max="10"></label>
       </section>
       <section class="ap-grid">
+        <label class="ap-check span"><input type="checkbox" name="group_mentions">群聊里有人 @ 我、或点名问我们（店名/账号名）时起草回复，等我确认后再发</label>
+        <label>拿不准的事等我多久后先回一句过渡话（分钟，0 为不回）<input type="number" name="holding_after_minutes" min="0" max="1440"></label>
+      </section>
+
+      <section class="ap-grid">
         <h3 class="span">像真人一样的节奏</h3>
         <label>看到消息后至少等（秒）<input type="number" name="read_min" min="0" max="3600"></label>
         <label>最多等（秒）<input type="number" name="read_max" min="0" max="3600"></label>
@@ -110,7 +115,7 @@
 </dialog>
 
 <script src="/static/task-context.js" defer></script>
-<script id="kuplo-handoff-actions" src="/static/handoff-actions.js?v=5" defer></script>
+<script id="kuplo-handoff-actions" src="/static/handoff-actions.js?v=6" defer></script>
 <script>
 /* Keep recovery in the document: a missing controller cannot retry itself. */
 (() => {
@@ -150,7 +155,7 @@
     };
     const controller = ok => {
       if (!ok) return complete(false);
-      download('/static/autopilot.js?v=53', complete);
+      download('/static/autopilot.js?v=55', complete);
     };
     if (window.creatoropsPatch) controller(true);
     else download('/static/dom-patch.js?v=1', controller);

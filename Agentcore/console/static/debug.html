@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>值班调试 · Kuplo</title>
+<script src="/static/client.js?v=1"></script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('creatorops.theme')||'light'}catch{}</script>
+<link rel="stylesheet" href="/static/workspace.css?v=53">
+<link rel="stylesheet" href="/static/refinement.css?v=22">
+<link rel="stylesheet" href="/static/debug.css?v=2">
+</head>
+<body data-view="debug">
+<script src="/static/ui.js?v=60"></script>
+<main class="page debug" id="debug-view">
+  <header class="page-head">
+    <div><h1>值班调试</h1><p>助手每一步做了什么、为什么这样做。</p></div>
+    <div class="debug-head-actions">
+      <label class="debug-switch" title="完整走一遍发送流程，在按发送前停下并清空输入框，不会真的发出消息"><input type="checkbox" id="dry-run"> 演练模式</label>
+      <button type="button" class="wb-button btn-sm" id="wake">现在看一眼</button>
+      <button type="button" class="wb-button btn-sm" id="copy">复制调试信息</button>
+    </div>
+  </header>
+  <p id="debug-error" role="alert" hidden></p>
+  <section class="debug-cards" id="cards" aria-live="polite"></section>
+  <section class="debug-block"><h2>收件箱</h2><div id="channels"></div></section>
+  <section class="debug-block"><h2>任务 <span class="debug-count" id="jobs-count"></span></h2><div class="debug-table-wrap"><table class="debug-table" id="jobs"></table></div></section>
+  <section class="debug-block">
+    <h2>追踪</h2>
+    <div class="debug-filter"><input id="filter" type="search" placeholder="按联系人、任务编号或类型筛选" aria-label="筛选追踪记录"></div>
+    <ol class="debug-trace" id="trace"></ol>
+  </section>
+  <section class="debug-block"><h2>档案 <span class="debug-count" id="convs-count"></span></h2><div class="debug-table-wrap"><table class="debug-table" id="convs"></table></div></section>
+</main>
+<script src="/static/debug.js?v=3"></script>
+</body>
+</html>

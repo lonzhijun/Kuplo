@@ -46,12 +46,9 @@
       <span class="avatar">${initial(h.recipient)}</span>
       <div class="need-main">
         <div class="need-title"><strong>@${esc(h.recipient)}</strong><span class="meta">${esc(h.site || '')}</span></div>
-        <p>${esc(reasonOf(h))}</p>
+        <p>${esc(h.requires_check ? '助手按下了发送，但没能确认消息出现在网页上' : reasonOf(h))}${h.last_in ? `<span class="need-quote">对方：${esc(h.last_in)}</span>` : ''}</p>
       </div>
-      <div class="need-actions">
-        ${h.url ? `<a class="wb-button btn-sm" href="${esc(h.url)}" target="_blank" rel="noopener" data-handoff="${esc(JSON.stringify({kind:h.kind,id:h.id}))}">打开私信</a>` : ''}
-        ${window.creatoropsHandoff.controls(h)}
-      </div>
+      <div class="need-actions">${window.creatoropsHandoff.controls(h)}</div>
     </article>`;
   }
 
@@ -64,7 +61,7 @@
 
     $('#hero-art').src = `/static/art/${n ? 'handoff' : 'all-clear'}.webp`;
     $('#hero-title').textContent = n ? `有 ${n} 件事等你决定` : '别担心。一切正常！';
-    $('#hero-note').textContent = n ? '处理完点“交还助手”，它会接着推进这段对话' : '助手处理不了、或者网页要求验证的事，都会放在这里';
+    $('#hero-note').textContent = n ? '每件事只要回答一个问题，其余的助手接着处理' : '助手处理不了、或者网页要求验证的事，都会放在这里';
     const counts = ap?.counts || {};
     $('#figures').innerHTML = [['已回复', ap?.handled], ['跟进中', counts.active], ['已达成', counts.achieved]]
       .map(([k, v]) => `<div><dt>${k}</dt><dd>${v ?? '—'}</dd></div>`).join('');

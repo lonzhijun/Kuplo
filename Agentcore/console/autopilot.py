@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import os
 import json
 import random
 import re
@@ -31,12 +32,17 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
-from inbox_routing import room_type, BLOCKED_ROOM_TYPES, fair_jobs, bounded_messages
+from inbox_routing import room_type, id_room_type, id_room_types, BLOCKED_ROOM_TYPES, fair_jobs, bounded_messages
 from conversation_identity import normalized_name, thread_refs, account_refs, conflicting_accounts, references, names, merge_records
 from conversation_state import BUSY, reply_text, transcript_digest
+import direct_send
 
 DEFAULTS = {
     'on': False,
+    'groups': 'archive',       # archive | mentions (draft for the user when @-mentioned)
+    'dry_run': False,          # rehearse sends: open, check and fill, then clear instead of pressing Enter
+    'debug': False,            # show the debug page link in the duty view
+    'holding_after_minutes': 30,   # 0 disables holding replies for "review" handoffs
     'channels': [],            # [{id, name, url, enabled}]
     'goal': '',
     'audience': 'all',         # all | allowlist
@@ -48,6 +54,7 @@ DEFAULTS = {
 }
 OPEN = {'queued', 'thinking', 'ready', 'sending'}
 FOLLOWUP_SWEEP = 20 * 60
+SCAN_COOLDOWN = 3 * 60          # automatic scans of one inbox at most this often
 BROWSER_RUN_LIMIT = 3 * 60
 SCAN_RUN_LIMIT = 3 * 60
 WORKER_LIMIT = 8 * 60
@@ -92,9 +99,92 @@ def normalize_snapshot(text: str) -> str:
     return re.sub(r'\s+', ' ', text).strip()
 
 
+# Inbox previews that say we were @-mentioned in a group (drafts only, never auto-sent).
+def same_person_label(label, name):
+    """An inbox row label and a reported name refer to the same row.
+
+    Rows are often truncated ("小明同学…") or carry a badge after the name, so
+    a prefix match on the cleaned label counts; unrelated names do not."""
+    a = re.sub(r'(?:…|\.\.\.)$', '', normalized_name(label)).strip()
+    b = re.sub(r'(?:…|\.\.\.)$', '', normalized_name(name)).strip()
+    if not a or not b:
+        return False
+    short, long = sorted((a, b), key=len)
+    return a == b or (len(short) >= 2 and long.startswith(short))
+
+
+MENTION = re.compile(r'有人\s*@\s*(?:我|你)|@\s*我|mentioned you', re.I)
+# A group preview that asks us something is as good as an @ for drafting.
+GROUP_QUESTION = re.compile(r'[?？]|几点|多少钱|怎么卖|怎么走|能不能|可以吗|有没有|营业|地址|在哪|开门|关门')
+
+
+def group_signal(preview, names=()):
+    """'mention' / 'question' when a group preview is meant for us, else ''."""
+    text = str(preview or '')
+    if MENTION.search(text):
+        return 'mention'
+    brands = [str(name).strip() for name in names if len(str(name or '').strip()) >= 2]
+    # "请问有人知道…" or "你们去吃啥" is members talking to each other; only a
+    # question that names us (shop or account name) is meant for us.
+    if GROUP_QUESTION.search(text) and any(brand in text for brand in brands):
+        return 'question'
+    return ''
+LIST_ROLES = re.compile(r'^\s*-\s*(?:link|listitem|row|option|gridcell|treeitem)\b', re.I)
+
+
+def inbox_lines(snapshot: str) -> str:
+    """Keep only list-like rows of an accessibility snapshot.
+
+    Banners, recommendations and badges elsewhere on the page change constantly;
+    a conversation list is made of links, list items or rows. Pages without any
+    such rows keep the whole snapshot."""
+    rows = [line for line in (snapshot or '').splitlines() if LIST_ROLES.match(line)]
+    return '\n'.join(rows) if rows else (snapshot or '')
+
+
+def select_knowledge(text: str, query: str, budget: int = 6000) -> str:
+    """Pick the knowledge passages most related to the conversation.
+
+    Passages are split at document markers, headings and blank lines, scored by
+    shared character bigrams with the query (works for Chinese and English
+    alike), and returned in their original order within the budget."""
+    text = str(text or '').strip()
+    if len(text) <= budget:
+        return text
+    parts, title = [], ''
+    for block in re.split(r'\n\s*\n|(?=\n=====)|(?=\n#{1,3} )', text):
+        block = block.strip()
+        if not block:
+            continue
+        if block.startswith('=====') or re.match(r'#{1,3} ', block):
+            title = block.splitlines()[0][:80]
+        parts.append((title, block))
+    grams = lambda s: {s[i:i + 2] for i in range(len(s) - 1)} - {'  '}
+    want = grams(re.sub(r'\s+', ' ', str(query or '').lower()))
+    scored = sorted(range(len(parts)), key=lambda i: -len(want & grams(parts[i][1].lower())) / (1 + len(parts[i][1]) ** 0.5))
+    chosen, used = set(), 0
+    for i in scored:
+        title, block = parts[i]
+        piece = block if block.startswith(title) or not title else f'{title}\n{block}'
+        if used + len(piece) + 2 > budget:
+            continue
+        chosen.add(i)
+        used += len(piece) + 2
+    out = []
+    for i in sorted(chosen):
+        title, block = parts[i]
+        out.append(block if block.startswith(title) or not title else f'{title}\n{block}')
+    return '\n\n'.join(out)
+
+
 class Autopilot:
-    def __init__(self, root: Path, *, start_chat, chat_status, browser, record=lambda event: None, stop_chat=None, identity_for=None, knowledge_for=None, autostart=True):
+    def __init__(self, root: Path, *, start_chat, chat_status, browser, record=lambda event: None, stop_chat=None, identity_for=None, knowledge_for=None, goal_for=None, remember=None, direct_send=False, autostart=True):
         self.root = Path(root)
+        self.goal_for = goal_for
+        self.remember = remember          # saves a user-confirmed answer to the knowledge base
+        self.direct_send = direct_send    # deterministic sender before the model sender
+        self.traces, self.trace_lock = [], threading.Lock()
+        self.sleep = time.sleep
         self.root.mkdir(parents=True, exist_ok=True)
         self.start_chat, self.chat_status, self.browser, self.record = start_chat, chat_status, browser, record
         self.identity_for = identity_for
@@ -144,6 +234,51 @@ class Autopilot:
                 self.jobs.pop(job['id'], None)
             self._write('autopilot-state.json', {'conversations': self.conversations, 'jobs': self.jobs,
                                                   'activity': self.activity[:200], 'handled': self.handled, 'run': self.run, 'retired_scans': self.retired_scans[-200:]})
+
+    # ---------- trace (debug mode) ----------
+    def trace(self, kind, **fields):
+        """Record one duty decision with its reason. Always on, cheap, local only."""
+        entry = {'at': _iso(), 'kind': kind, **{k: v for k, v in fields.items() if v is not None}}
+        with self.trace_lock:
+            self.traces.append(entry)
+            del self.traces[:-500]
+            try:
+                path = self.root / 'trace.jsonl'
+                if path.exists() and path.stat().st_size > 2_000_000:
+                    path.replace(self.root / 'trace.1.jsonl')
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                with os.fdopen(fd, 'a') as stream:
+                    stream.write(json.dumps(entry, ensure_ascii=False, default=str) + '\n')
+            except OSError:
+                pass
+
+    def debug_snapshot(self):
+        """Everything needed to see why duty did (or did not) do something."""
+        now = time.time()
+        with self.lock:
+            channels = []
+            for ch in self.config['channels']:
+                w = self.watch.get(ch['id'], {})
+                ago = lambda key: round(now - w[key]) if w.get(key) else None
+                until = lambda key: round(w[key] - now) if w.get(key) else None
+                channels.append({'id': ch['id'], 'name': ch['name'], 'url': ch['url'], 'enabled': ch['enabled'],
+                                 'last_scan_ago': ago('last_scan'), 'next_poll_in': until('next_poll'),
+                                 'wake_in': until('wake_at'), 'wake_reason': w.get('reason'),
+                                 'fingerprint': (w.get('hash') or '')[:10] or None,
+                                 'candidates': copy.deepcopy(w.get('candidates')),
+                                 'inventory': len(w.get('inventory') or {})})
+            jobs = []
+            for job in sorted(self.jobs.values(), key=lambda j: j.get('updated', ''), reverse=True)[:80]:
+                row = {k: v for k, v in job.items() if k != 'messages'}
+                row['messages'] = (job.get('messages') or [])[-4:]
+                jobs.append(copy.deepcopy(row))
+            conversations = [{**{k: c.get(k) for k in ('key', 'recipient', 'aliases', 'status', 'conversation_id', 'thread_refs',
+                                                        'handoff_reason', 'note', 'stage', 'summary', 'updated', 'type_confirmed_by_user')},
+                              'room': room_type(c)} for c in sorted(self.conversations.values(), key=lambda c: c.get('updated', ''), reverse=True)]
+            return {'status': self.status, 'note': self.note, 'in_hours': self.in_hours(),
+                    'config': {k: copy.deepcopy(self.config.get(k)) for k in ('on', 'dry_run', 'debug', 'groups', 'holding_after_minutes', 'workers', 'pace', 'followup', 'hours')},
+                    'run': copy.deepcopy(self.run), 'channels': channels, 'jobs': jobs, 'conversations': conversations,
+                    'trace': list(reversed(self.traces[-300:])), 'retired_actors': len(self.retired_scans)}
 
     def log(self, kind, text, **extra):
         with self.lock:
@@ -204,11 +339,12 @@ class Autopilot:
     def _public_job(job):
         last_in = next((m.get('text') for m in reversed(job.get('messages') or []) if m.get('from') != 'me'), '')
         return {k: job.get(k) for k in ('id', 'key', 'channel', 'recipient', 'url', 'status', 'followup', 'reply', 'reason',
-                                         'stage', 'worker', 'desk', 'created', 'updated', 'send_after', 'send_phase', 'blocker')} | {'last_in': (last_in or '')[:240]}
+                                         'stage', 'worker', 'desk', 'created', 'updated', 'send_after', 'send_phase', 'blocker',
+                                         'draft', 'question', 'severity', 'kind', 'group_draft', 'approved_by_user')} | {'last_in': (last_in or '')[:240]}
 
     # ---------- configuration ----------
     def configure(self, body):
-        allowed = {'channels', 'goal', 'audience', 'allowlist', 'hours', 'pace', 'followup', 'workers'}
+        allowed = {'channels', 'goal', 'audience', 'allowlist', 'hours', 'pace', 'followup', 'workers', 'groups', 'holding_after_minutes', 'dry_run', 'debug'}
         with self.lock:
             update = {k: v for k, v in body.items() if k in allowed}
             if 'channels' in update:
@@ -229,6 +365,13 @@ class Autopilot:
                 update['allowlist'] = [x.strip().lstrip('@') for x in items if x.strip()]
             if 'workers' in update:
                 update['workers'] = max(1, min(6, int(update['workers'])))
+            for flag in ('dry_run', 'debug'):
+                if flag in update:
+                    update[flag] = bool(update[flag])
+            if 'groups' in update and update['groups'] not in {'archive', 'mentions'}:
+                raise ValueError('群聊策略只能是仅归档或被 @ 时起草')
+            if 'holding_after_minutes' in update:
+                update['holding_after_minutes'] = max(0, min(24 * 60, int(update['holding_after_minutes'])))
             self.config = _merge(self.config, update)
             self._write('autopilot.json', self.config)
             self._cancel_restricted()
@@ -239,6 +382,10 @@ class Autopilot:
         with self.lock:
             if on and not [c for c in self.config['channels'] if c['enabled']]:
                 raise ValueError('先添加至少一个要值班的私信收件箱')
+            # A rehearsal sends nothing, so it may run before the goal is written.
+            if (on and self.goal_for and not self.config.get('dry_run')
+                    and not str(self.config.get('goal') or '').strip() and not str(self.goal_for() or '').strip()):
+                raise ValueError('先在「剧本 · 目标与阶段」里写下总目标，助手才知道该把对话推进到哪里')
             self.config['on'] = bool(on)
             self._write('autopilot.json', self.config)
         if on:
@@ -295,7 +442,8 @@ class Autopilot:
             if c['key'] not in self.conversations or not references(c):
                 continue
             target = next((other for other in ordered if other['key'] in self.conversations and other is not c
-                           and other.get('channel') == c.get('channel') and references(other) & references(c) and not conflicting_accounts(references(other), references(c))), None)
+                           and other.get('channel') == c.get('channel') and references(other) & references(c) and not conflicting_accounts(references(other), references(c))
+                           and not self._conflicting_rooms(other, c)), None)
             if target and (target.get('created', ''), target['key']) < (c.get('created', ''), c['key']):
                 keys = {target['key'], c['key']}
                 # Do not disrupt legacy duplicate runs that are already in flight.
@@ -304,6 +452,57 @@ class Autopilot:
                 self._merge_dossier(target, c)
                 changed = True
         return changed
+
+    @staticmethod
+    def _conflicting_rooms(left, right):
+        # Merging must never produce a record that mixes direct and group rooms.
+        return len(id_room_types(left) | id_room_types(right)) > 1
+
+    def _inventory(self, channel):
+        """Rows the inbox scanner read from the DOM, keyed by stable thread ref."""
+        for ch in self.config['channels']:
+            if ch['name'] == channel:
+                return self.watch.get(ch['id'], {}).get('inventory') or {}
+        return {}
+
+    def _checked_identity(self, channel, recipient, body):
+        """Bind a model-reported conversation ID to the row the scanner saw.
+
+        The scanner reads each row's ID from the page; the model only reads text
+        and can pair a name with the conversation that happens to be open. An ID
+        the scanner bound to a different name is replaced by this name's own ID,
+        or dropped when that is unknown."""
+        inventory = self._inventory(channel)
+        if not inventory:
+            return body
+        name = normalized_name(recipient)
+        own = sorted({ref for ref, row in inventory.items() if same_person_label(row.get('recipient'), name)})
+        exact = [ref for ref in own if normalized_name(inventory[ref].get('recipient')) == name]
+        if len(own) > 1 and len(exact) == 1:
+            own = exact
+        refs = thread_refs(body.get('url'), body.get('conversation_id'))
+        claimed = [inventory[ref] for ref in refs if ref in inventory]
+        if claimed and all(same_person_label(row.get('recipient'), name) for row in claimed):
+            return body
+        if not claimed and (refs or len(own) != 1):
+            return body
+        corrected = {**body}
+        if len(own) == 1:
+            row = inventory[own[0]]
+            if row.get('conversation_id'):
+                corrected['conversation_id'] = row['conversation_id']
+            else:
+                corrected.pop('conversation_id', None)
+                corrected['url'] = row.get('url') or corrected.get('url')
+        else:
+            corrected.pop('conversation_id', None)
+            if thread_refs(corrected.get('url')) & set(inventory):
+                corrected.pop('url', None)
+        self.trace('identity_corrected', recipient=recipient, reported=body.get('conversation_id'), used=corrected.get('conversation_id'))
+        if claimed:
+            self.record({'event': 'autopilot_identity_corrected', 'recipient': recipient,
+                         'reported': body.get('conversation_id'), 'used': corrected.get('conversation_id')})
+        return corrected
 
     def _dossier(self, channel, recipient, url=None, *, conversation_id=None, account_id=None, archive_key=None, identity_reason=None):
         refs = thread_refs(url, conversation_id) | account_refs(url, account_id)
@@ -373,6 +572,7 @@ class Autopilot:
         return conv
 
     def _reported_dossier(self, channel, recipient, body):
+        body = self._checked_identity(channel, recipient, body)
         conv = self._dossier(channel, recipient, body.get('url'), conversation_id=body.get('conversation_id'), account_id=body.get('account_id'),
                              archive_key=body.get('archive_key'), identity_reason=body.get('identity_reason'))
         self.record_room_type(conv, body)
@@ -383,6 +583,11 @@ class Autopilot:
     def record_room_type(self, conv, observed):
         kind = observed.get('conversation_type')
         if conv.get('type_confirmed_by_user') and kind != 'group':
+            return
+        derived = id_room_type(conv)
+        if derived and not conv.get('type_confirmed_by_user'):
+            # A stable conversation ID outranks a model's reading of the page.
+            conv['conversation_type'] = derived
             return
         if kind in BLOCKED_ROOM_TYPES:
             # A later scanner cannot silently downgrade a known group to direct.
@@ -424,6 +629,16 @@ class Autopilot:
         return transcript_digest(cls._input_signature(messages))
 
     def dispatch(self, body):
+        try:
+            result = self._dispatch(body)
+        except ValueError as error:
+            self.trace('dispatch', recipient=body.get('recipient'), conversation_id=body.get('conversation_id'), reported_type=body.get('conversation_type'), mention=body.get('mention') or None, followup=body.get('followup') or None, error=str(error)[:300])
+            raise
+        outcome = result if not isinstance(result, dict) or 'key' in result else {k: result.get(k) for k in ('job', 'status', 'skipped', 'ignored', 'merged', 'reason', 'requires_check') if result.get(k) is not None}
+        self.trace('dispatch', recipient=body.get('recipient'), conversation_id=body.get('conversation_id'), reported_type=body.get('conversation_type'), mention=body.get('mention') or None, followup=body.get('followup') or None, outcome=outcome if not isinstance(outcome, dict) or 'key' not in outcome else {'status': outcome.get('status'), 'room': room_type(outcome)})
+        return result
+
+    def _dispatch(self, body):
         """The duty lead hands over one conversation that needs attention."""
         recipient = str(body.get('recipient') or '').strip().lstrip('@')
         messages = body.get('messages') or []
@@ -436,7 +651,8 @@ class Autopilot:
             if actor and (actor in self.retired_scans or (run.get('chat_id') == actor and run.get('yielding'))):
                 return {'ok': True, 'ignored': True, 'reason': '扫描任务已结束'}
             conv = self._reported_dossier(channel, recipient, body)
-            if room_type(conv) in BLOCKED_ROOM_TYPES:
+            group_draft = bool(body.get('mention')) and room_type(conv) == 'group' and self.config.get('groups') == 'mentions'
+            if room_type(conv) in BLOCKED_ROOM_TYPES and not group_draft:
                 self._cancel_restricted()
                 return {'ok': True, 'skipped': '群聊或疑似群聊仅归档，不自动回复'}
             if any(self._requires_check(j) for j in self._pending_handoffs(conv['key'])):
@@ -451,13 +667,18 @@ class Autopilot:
             if conv.get('cancelled_input') == self._input_fingerprint(clean):
                 return {'ok':True, 'ignored':True, 'reason':'你已取消这条回复'}
             conv.pop('cancelled_input', None)
-            existing = next((j for j in self.jobs.values() if j['key'] == conv['key'] and j['status'] in OPEN), None)
+            existing = next((j for j in self.jobs.values() if j['key'] == conv['key'] and j['status'] in OPEN and j.get('kind') != 'holding'), None)
+            for hold in [j for j in self.jobs.values() if j['key'] == conv['key'] and j.get('kind') == 'holding' and j['status'] in {'queued', 'ready'}]:
+                # New words from them make a queued "我确认一下" stale.
+                if self._input_signature(hold['messages']) != self._input_signature(clean):
+                    hold.update(status='cancelled', reason='对方又发了新消息', updated=_iso())
             if existing:
                 if self._input_signature(existing['messages']) == self._input_signature(clean):
                     return {'ok': True, 'job': existing['id'], 'merged': True, 'ignored': True}
                 if existing['status'] in {'queued', 'ready', 'thinking'}:
                     worker = existing.get('worker') if existing['status'] == 'thinking' else None
                     existing.update(messages=clean, status='queued', reply=None, worker=None, desk=None, send_phase=None, updated=_iso())
+                    existing.pop('approved_by_user', None)
                     self._stop(worker)
                 self._persist()
                 return {'ok': True, 'job': existing['id'], 'merged': True}
@@ -476,6 +697,8 @@ class Autopilot:
                    'scanner': body.get('chat_id'),
                    'url': body.get('url') or conv.get('url'), 'messages': clean, 'followup': bool(body.get('followup')),
                    'status': 'queued', 'attempts': 0, 'created': _iso(), 'updated': _iso()}
+            if group_draft:
+                job['group_draft'] = True
             last_them = next((m['text'] for m in reversed(clean) if m['from'] == 'them'), None)
             if last_them:
                 conv['last_received'], conv['last_in'] = last_them, _iso()
@@ -530,6 +753,16 @@ class Autopilot:
         return {'ok': True, 'job': job['id']}
 
     def reply(self, body):
+        try:
+            result = self._reply(body)
+        except ValueError as error:
+            self.trace('desk_decision', job=body.get('job'), action=body.get('action'), reason=body.get('reason'), severity=body.get('severity'), text=(str(body.get('text') or '')[:200] or None), error=str(error)[:300])
+            raise
+        outcome = result if not isinstance(result, dict) or 'key' in result else {k: result.get(k) for k in ('job', 'status', 'skipped', 'ignored', 'merged', 'reason', 'requires_check') if result.get(k) is not None}
+        self.trace('desk_decision', job=body.get('job'), action=body.get('action'), reason=body.get('reason'), severity=body.get('severity'), text=(str(body.get('text') or '')[:200] or None), outcome=outcome if not isinstance(outcome, dict) or 'key' not in outcome else {'status': outcome.get('status'), 'room': room_type(outcome)})
+        return result
+
+    def _reply(self, body):
         """A desk returns its decision for one job."""
         job = self.jobs.get(body.get('job') or '')
         if not job:
@@ -550,13 +783,22 @@ class Autopilot:
             if isinstance(body.get('facts'), list):
                 conv['facts'] = [str(f)[:300] for f in body['facts']][:30]
             job.update(stage=conv.get('stage'), updated=_iso())
+            if conv.get('note') and action in {'reply', 'achieved', 'skip'} and not job.get('group_draft'):
+                # A note from the person applies until the desk has acted on it.
+                conv['past_notes'] = [*conv.get('past_notes', []), conv.pop('note')][-5:]
+            if action == 'reply' and job.get('group_draft'):
+                action = 'handoff'
+                body = {**body, 'reason': body.get('reason') or '群聊里有人找你，草稿等你确认', 'severity': 'review', 'holding': ''}
             if action == 'reply':
                 pace = self.config['pace']
                 job.update(status='ready', reply=text[:4000], achieved=bool(body.get('achieved')),
                            send_after=time.time() + random.uniform(pace['read_min'], pace['read_max']) * 0.5)
             elif action == 'handoff':
                 reason = str(body.get('reason') or '需要你处理')[:500]
-                job.update(status='handoff', reason=reason)
+                severity = 'must' if body.get('severity') == 'must' else 'review'
+                job.update(status='handoff', reason=reason, severity=severity,
+                           draft=text[:4000] or None, question=str(body.get('question') or '')[:300] or None,
+                           holding=(reply_text(body.get('holding'))[:500] or None) if severity == 'review' else None)
                 conv.update(status='handoff', handoff_reason=reason)
             elif action == 'achieved':
                 job.update(status='achieved', reason=str(body.get('reason') or '')[:500])
@@ -585,7 +827,8 @@ class Autopilot:
             if not job:
                 raise ValueError('待发回复不存在，请刷新')
             pending = job['status'] == 'sending'
-            if not pending:
+            if not pending or (self.run or {}).get('kind') == 'direct':
+                # The direct sender re-checks under this lock before it submits.
                 return {**self.cancel_send(job_id), 'pending':False}
             if pending:
                 run = self.run or {}
@@ -616,7 +859,13 @@ class Autopilot:
             if job['status'] == 'thinking':
                 actor = job.get('worker')
             run = self.run or {}
-            if job['status'] == 'sending' and run.get('kind') == 'send' and job_id in run.get('jobs', []):
+            # The direct sender re-checks the job under this lock right before it
+            # submits, so cancelling earlier than that is certain, not a guess.
+            pre_submit = (job['status'] == 'sending' and run.get('kind') == 'direct' and job_id in run.get('jobs', [])
+                          and job.get('send_phase') in {None, 'waiting', 'checking', 'typing', 'ready_to_submit'})
+            if pre_submit:
+                pass
+            elif job['status'] == 'sending' and run.get('kind') == 'send' and job_id in run.get('jobs', []):
                 actor = run.get('chat_id')
                 if actor:
                     self.retired_scans.append(actor)
@@ -649,6 +898,16 @@ class Autopilot:
         return {'ok':True, 'status':job['status'], 'requires_check':requires_check}
 
     def sent(self, body):
+        try:
+            result = self._sent(body)
+        except ValueError as error:
+            self.trace('sender_report', job=body.get('job'), ok=body.get('ok'), requeue=body.get('requeue'), blocker=body.get('blocker'), reason=body.get('reason'), error=str(error)[:300])
+            raise
+        outcome = result if not isinstance(result, dict) or 'key' in result else {k: result.get(k) for k in ('job', 'status', 'skipped', 'ignored', 'merged', 'reason', 'requires_check') if result.get(k) is not None}
+        self.trace('sender_report', job=body.get('job'), ok=body.get('ok'), requeue=body.get('requeue'), blocker=body.get('blocker'), reason=body.get('reason'), outcome=outcome if not isinstance(outcome, dict) or 'key' not in outcome else {'status': outcome.get('status'), 'room': room_type(outcome)})
+        return result
+
+    def _sent(self, body):
         """The sender reports one job: sent, or the conversation moved on (requeue)."""
         job = self.jobs.get(body.get('job') or '')
         if not job:
@@ -666,6 +925,7 @@ class Autopilot:
                 if isinstance(body.get('messages'), list) and body['messages']:
                     job['messages'] = bounded_messages(body['messages'])
                 job.update(status='queued', reply=None, worker=None, desk=None, updated=_iso())
+                job.pop('approved_by_user', None)
                 self._persist()
                 return {'ok': True, 'status': 'queued'}
             if body.get('ok') is False and body.get('blocker') == 'contact_not_found':
@@ -693,24 +953,44 @@ class Autopilot:
                     conv.update(status='handoff', handoff_reason='自动发送失败：' + job['reason'])
                 self._persist()
                 return {'ok': True, 'status': job['status']}
-            job.update(status='sent', updated=_iso(), sent_at=_iso())
             run = self.run or {}
-            remaining = [self.jobs[j] for j in run.get('jobs', []) if j in self.jobs and self.jobs[j]['status'] == 'sending']
+            remaining = [self.jobs[j] for j in run.get('jobs', []) if j in self.jobs and self.jobs[j]['status'] == 'sending' and j != job['id']]
             if remaining:
                 run['active_job'] = remaining[0]['id']
                 remaining[0]['send_phase'] = 'checking'
-            conv.pop('cancelled_input', None)
-            self._record_sent(conv, job['messages'], job['reply'])
-            conv['updated'] = _iso()
-            conv['followups'] = int(conv.get('followups', 0)) + 1 if job.get('followup') else 0
-            if job.get('achieved'):
-                conv['status'] = 'achieved'
-            self.handled += 1
+            self._mark_sent(job)
             self._persist()
         self.log('sent', f'已回复 @{job["recipient"]}', recipient=job['recipient'], channel=job['channel'], body=(job['reply'] or '')[:300], job=job['id'])
         return {'ok': True, 'status': 'sent'}
 
+    def _mark_sent(self, job):
+        conv = self.conversations[job['key']]
+        job.update(status='sent', send_phase=None, updated=_iso(), sent_at=_iso())
+        conv.pop('cancelled_input', None)
+        self._record_sent(conv, job['messages'], job['reply'])
+        conv['updated'] = _iso()
+        if job.get('kind') == 'holding':
+            # A holding reply buys time; the person still owns the decision.
+            for other in self._pending_handoffs(job['key']):
+                other['holding_sent'] = job['reply']
+            self.handled += 1
+            return
+        conv['followups'] = int(conv.get('followups', 0)) + 1 if job.get('followup') else 0
+        if job.get('achieved'):
+            conv['status'] = 'achieved'
+        self.handled += 1
+
     def update_conversation(self, body):
+        try:
+            result = self._update_conversation(body)
+        except ValueError as error:
+            self.trace('report', recipient=body.get('recipient'), reported_type=body.get('conversation_type'), status=body.get('status'), handoff_reason=body.get('handoff_reason'), conversation_id=body.get('conversation_id'), error=str(error)[:300])
+            raise
+        outcome = result if not isinstance(result, dict) or 'key' in result else {k: result.get(k) for k in ('job', 'status', 'skipped', 'ignored', 'merged', 'reason', 'requires_check') if result.get(k) is not None}
+        self.trace('report', recipient=body.get('recipient'), reported_type=body.get('conversation_type'), status=body.get('status'), handoff_reason=body.get('handoff_reason'), conversation_id=body.get('conversation_id'), outcome=outcome if not isinstance(outcome, dict) or 'key' not in outcome else {'status': outcome.get('status'), 'room': room_type(outcome)})
+        return result
+
+    def _update_conversation(self, body):
         """Direct dossier edits (also used by older prompts as duty-update)."""
         recipient = str(body.get('recipient') or '').strip().lstrip('@')
         if not recipient:
@@ -734,10 +1014,108 @@ class Autopilot:
             self.log('handoff', f'@{recipient} 需要你处理：{conv.get("handoff_reason", "")}', recipient=recipient, channel=channel)
         return conv
 
-    def resolve(self, key, status='active', *, note='', decision='resume'):
+    def _save_answer(self, conv, text, question=''):
+        text = str(text or '').strip()
+        if not text or not self.remember:
+            return False
+        try:
+            self.remember({'question': str(question or conv.get('handoff_reason') or '')[:300], 'answer': text[:2000],
+                           'recipient': conv.get('recipient'), 'channel': conv.get('channel')})
+        except (OSError, ValueError) as error:
+            self.trace('remember_failed', recipient=conv.get('recipient'), error=str(error)[:200])
+            return False
+        return True
+
+    def _holding_in_flight(self, jobs):
+        """A holding reply past the point where cancelling is certain."""
+        run = self.run or {}
+        for job in jobs:
+            hold = self.jobs.get(str(job.get('holding_job') or ''))
+            if hold and hold['status'] == 'sending' and not (
+                    run.get('kind') == 'direct' and hold['id'] in run.get('jobs', [])
+                    and hold.get('send_phase') in {None, 'waiting', 'checking', 'typing', 'ready_to_submit'}):
+                return hold
+        return None
+
+    def _drop_holding(self, job):
+        """A real answer makes the queued 我确认一下 pointless; never send both."""
+        hold = self.jobs.get(str(job.get('holding_job') or ''))
+        if hold and hold['status'] == 'sending':
+            self.cancel_send(hold['id'])  # only reached while cancelling is still certain
+        elif hold and hold['status'] in OPEN:
+            hold.update(status='cancelled', updated=_iso())
+        job.pop('holding_job', None)
+
+    def approve(self, key, text, *, remember=False, job_id=None):
+        """The person accepts (or edits) a handoff draft; it goes out like any reply."""
+        text = reply_text(text, empty_error='回复正文为空')[:4000]
+        if '【待确认' in text:
+            raise ValueError('草稿里还有【待确认】的内容，请先补全再发送')
+        with self.lock:
+            conv = self.find_conversation(key)
+            if not conv:
+                raise ValueError('会话不存在')
+            pending = self._pending_handoffs(conv['key'])
+            if any(self._requires_check(j) for j in pending):
+                raise ValueError('发送结果仍需核对；请先确认上一条是否已发出，避免重复发送')
+            if self._holding_in_flight(pending):
+                raise ValueError('助手正在发一句过渡话，请等几秒再确认')
+            wanted = str(job_id or '')
+            job = next((j for j in pending if wanted and j['id'] == wanted and j.get('messages')), None)
+            if wanted and not job:
+                raise ValueError('这条回复已经处理过了，请刷新列表')
+            if not job:
+                job = next((j for j in pending if j.get('messages')), None)
+            if not job:
+                raise ValueError('这段会话没有等你确认的回复')
+            question = job.get('question') or job.get('reason')
+            for other in pending:
+                self._drop_holding(other)
+                other['handoff_resolved'] = True
+            self._drop_holding(job)
+            job.update(status='ready', reply=text, approved_by_user=True, draft=None, worker=None, desk=None,
+                       attempts=0, send_after=time.time(), updated=_iso())
+            job.pop('handoff_resolved', None)
+            conv.update(status='active', resolution='approved', updated=_iso())
+            conv.pop('handoff_reason', None)
+            saved = self._save_answer(conv, text, question) if remember else False
+            self._persist()
+        self.trace('approved', job=job['id'], recipient=job['recipient'], remembered=saved or None)
+        self.log('approved', f'你确认了发给 @{job["recipient"]} 的回复' + ('，已存进知识库' if saved else ''),
+                 recipient=job['recipient'], channel=job['channel'], job=job['id'])
+        return {'ok': True, 'job': job['id'], 'remembered': saved}
+
+    def _tick_holding(self, now):
+        minutes = int(self.config.get('holding_after_minutes') or 0)
+        if not minutes or not self.in_hours():
+            return
+        with self.lock:
+            for job in list(self.jobs.values()):
+                conv = self.conversations.get(job['key'], {})
+                if (job['status'] != 'handoff' or job.get('severity') != 'review' or not job.get('holding')
+                        or job.get('holding_job') or job.get('handoff_resolved') or self._requires_check(job)
+                        or job.get('group_draft') or conv.get('status') != 'handoff' or room_type(conv) != 'direct'
+                        or now - _ts(job.get('updated')) < minutes * 60):
+                    continue
+                hold = {'id': 'job-' + uuid.uuid4().hex[:10], 'key': job['key'], 'channel': job['channel'], 'recipient': job['recipient'],
+                        'url': job.get('url'), 'messages': copy.deepcopy(job['messages']), 'kind': 'holding', 'followup': False,
+                        'reply': job['holding'], 'status': 'ready', 'attempts': 0, 'send_after': now,
+                        'created': _iso(), 'updated': _iso()}
+                self.jobs[hold['id']] = hold
+                job['holding_job'] = hold['id']
+                self.trace('holding_queued', job=job['id'], holding_job=hold['id'], recipient=job['recipient'])
+                self._persist()
+
+    def resolve(self, key, status='active', *, note='', decision='resume', remember=False):
+        result = self._resolve(key, status, note=note, decision=decision, remember=remember)
+        self.trace('resolved', key=key, decision=decision, note=(note or '')[:200] or None, remembered=bool(remember and note) or None,
+                   status=result.get('status'))
+        return result
+
+    def _resolve(self, key, status='active', *, note='', decision='resume', remember=False):
         if status not in {'active', 'achieved', 'paused'}:
             raise ValueError('无效的会话状态')
-        if decision not in {'resume', 'note', 'defer', 'ignore', 'search_global'}:
+        if decision not in {'resume', 'note', 'defer', 'ignore', 'search_global', 'skip'}:
             raise ValueError('无效的处理操作')
         note = str(note or '').strip()[:2000]
         if decision == 'note' and not note:
@@ -751,12 +1129,23 @@ class Autopilot:
                 conv.update(status='handoff', handoff_reason='发送结果仍需核对；请先打开私信确认，避免重复发送')
                 self._persist()
                 return copy.deepcopy(conv)
+            if self._holding_in_flight(pending):
+                raise ValueError('助手正在发一句过渡话，请等几秒再处理')
             for job in pending:
+                self._drop_holding(job)
                 job['handoff_resolved'] = True
+            if decision == 'skip':
+                # "不用回": this message is done, the conversation stays on duty.
+                latest = next((j for j in pending if j.get('messages')), None)
+                if latest:
+                    conv['last_handled_input'] = self._input_fingerprint(latest['messages'])
+                    latest.update(status='skipped', reason='你选择不用回', updated=_iso())
             conv['status'] = 'paused' if decision in {'defer', 'ignore'} else status
             conv['resolution'] = decision
             if note:
                 conv['note'] = note
+                if remember:
+                    self._save_answer(conv, note, next((j.get('question') or j.get('reason') for j in pending), ''))
             conv.pop('handoff_reason', None)
             conv['updated'] = _iso()
             if conv['status'] == 'paused':
@@ -766,7 +1155,7 @@ class Autopilot:
                 conv['status'] = 'paused'
                 conv.pop('handoff_reason', None)
             self._cancel_restricted()
-            if conv['status'] == 'active':
+            if conv['status'] == 'active' and decision != 'skip':
                 # Reopen a blocked decision, never replay a potentially submitted send.
                 jobs = sorted((j for j in self.jobs.values() if j['key'] == conv['key']),
                               key=lambda j: j['updated'], reverse=True)
@@ -777,6 +1166,7 @@ class Autopilot:
                     else:
                         latest.update(status='queued', worker=None, sender=None, desk=None,
                                       reply=None, attempts=0, updated=_iso())
+                        latest.pop('approved_by_user', None)
                         latest.pop('cancel_requested_at', None)
                         latest.pop('handoff_resolved', None)
                         latest.pop('verified_outcome', None)
@@ -784,7 +1174,10 @@ class Autopilot:
                         if decision == 'search_global':
                             latest['search_scope'] = 'global'
                         latest.pop('blocker', None)
-                self.wake(reason='用户更新了这段会话的处理要求')
+                try:
+                    self.wake(reason='用户更新了这段会话的处理要求')
+                except ValueError:
+                    pass  # the browser is with the person; duty picks it up once handed back
             self._persist()
             return copy.deepcopy(conv)
 
@@ -823,7 +1216,14 @@ class Autopilot:
                               'url': c.get('url'), 'requires_check': bool(checks), 'send_checks': checks,
                               'severity': 'high' if checks else 'normal',
                               'blocker': next((j.get('blocker') for j in jobs if j.get('blocker')), None)})
-            return sorted(items, key=lambda item: not item['requires_check'])
+                decision = next((j for j in jobs if j.get('messages') and not self._requires_check(j)), None)
+                if decision:
+                    items[-1].update({'job': decision['id'], 'draft': decision.get('draft'), 'question': decision.get('question'),
+                                      'tier': decision.get('severity') or 'review', 'holding_sent': decision.get('holding_sent'),
+                                      'group_draft': bool(decision.get('group_draft')),
+                                      'last_in': next((m.get('text') for m in reversed(decision['messages']) if m.get('from') != 'me'), '')[:300]})
+            # Sends to check first, then decisions only the person can make.
+            return sorted(items, key=lambda item: (not item['requires_check'], item.get('tier') != 'must'))
 
     def verify_send(self, job_id, outcome):
         """Record an explicit human observation; never dispatch another send here."""
@@ -845,10 +1245,18 @@ class Autopilot:
                 job['sent_at'] = _iso()
                 self._record_sent(conv, job.get('messages') or [], job.get('reply'))
                 self.handled += 1
-            conv.update(status='paused', updated=_iso())
-            conv.pop('handoff_reason', None)
+            # The person has seen the page, so nothing is uncertain any more:
+            # resume duty unless another check is still open.
+            if not self._pending_handoffs(conv['key']):
+                conv.update(status='active' if conv.get('status') != 'achieved' else 'achieved', updated=_iso())
+                conv.pop('handoff_reason', None)
+                if outcome == 'not_sent':
+                    for ch in self.config['channels']:
+                        if ch['enabled'] and ch['name'] == conv.get('channel'):
+                            self.watch.setdefault(ch['id'], {}).update(wake_at=time.time(), reason='上一条未发出，重新处理这段私信')
             self._persist()
-        self.log('verified', '已核对网页：' + ('消息已发送' if outcome == 'sent' else '消息未发送') + '；会话保持暂停',
+        self.trace('verified', job=job_id, outcome=outcome)
+        self.log('verified', '已核对网页：' + ('消息已发送' if outcome == 'sent' else '消息未发送，会重新处理') + '；值班继续',
                  job=job_id, recipient=job['recipient'])
         return copy.deepcopy(job)
 
@@ -857,9 +1265,23 @@ class Autopilot:
         conv['last_handled_input'] = self._input_fingerprint(messages)
         conv.update(last_out=_iso(), last_sent=text)
 
-    def _eligible(self, job):
+    def _room_allows(self, job, conv):
+        kind = room_type(conv)
+        if kind not in BLOCKED_ROOM_TYPES:
+            return True
+        # A group draft may be prepared when someone @-mentions us; only the
+        # person can release it, and only for a confirmed (not suspected) group.
+        return kind == 'group' and job.get('group_draft') and self.config.get('groups') == 'mentions'
+
+    def _eligible(self, job, *, sending=False):
         conv = self.conversations.get(job['key'], {})
-        return (not self._pending_handoffs(job['key']) and room_type(conv) not in BLOCKED_ROOM_TYPES and conv.get('status') not in {'paused', 'handoff'} and any(self.allowed(n) for n in [job['recipient'], conv.get('recipient'), *conv.get('aliases', [])])
+        holding = job.get('kind') == 'holding'
+        if job.get('group_draft') and (sending or job['status'] in {'ready', 'sending'}) and not job.get('approved_by_user'):
+            return False
+        return ((holding or not self._pending_handoffs(job['key']))
+                and self._room_allows(job, conv)
+                and (conv.get('status') not in {'paused', 'handoff'} or (holding and conv.get('status') == 'handoff'))
+                and any(self.allowed(n) for n in [job['recipient'], conv.get('recipient'), *conv.get('aliases', [])])
                 and any(ch['enabled'] and job['channel'] in {ch['id'], ch['name']}
                         for ch in self.config['channels']))
 
@@ -903,7 +1325,8 @@ class Autopilot:
                 for j in self.run.get('jobs', []) if j in self.jobs):
             self._cancel_active()
         for job in self.jobs.values():
-            if job['status'] in {'queued', 'ready', 'thinking'} and room_type(self.conversations.get(job['key'], {})) in BLOCKED_ROOM_TYPES:
+            conv = self.conversations.get(job['key'], {})
+            if job['status'] in {'queued', 'ready', 'thinking'} and room_type(conv) in BLOCKED_ROOM_TYPES and not self._room_allows(job, conv):
                 worker = job.get('worker')
                 job.update(status='skipped', group_policy_cancelled=True, reason='群聊或疑似群聊仅归档', worker=None, desk=None, updated=_iso())
                 self._stop(worker)
@@ -935,11 +1358,16 @@ class Autopilot:
         self.thread.start()
 
     def _loop(self):
+        seen = None
         while self.config['on'] and not self.closed.is_set():
             try:
                 self.tick()
             except Exception as error:
                 self.status, self.note = 'error', str(error)[:300]
+                self.trace('error', note=self.note)
+            if (self.status, self.note) != seen:
+                seen = (self.status, self.note)
+                self.trace('status', status=self.status, note=self.note)
             self.closed.wait(2)
 
     def close(self):
@@ -959,6 +1387,7 @@ class Autopilot:
         if self.closed.is_set() or not self.config['on']:
             return
         self._reconcile_dossiers()
+        self._tick_holding(time.time())
         self._tick_desks()
         self._yield_scan_to_ready_reply()
         if self._browser_run_busy():
@@ -1025,6 +1454,8 @@ class Autopilot:
                     raise
                 # A fast worker may already have reported a decision.
                 job['worker'] = chat['id']
+                self.trace('desk_start', job=job['id'], recipient=job['recipient'], desk=desk, chat_id=chat['id'],
+                           group_draft=job.get('group_draft') or None, followup=job.get('followup') or None)
                 self.retired_scans = [a for a in self.retired_scans if a != chat['id']]
                 self._persist()
 
@@ -1087,6 +1518,8 @@ class Autopilot:
                     self.note = self.SEND_PHASES.get(phase, '准备发送回复')
                 return True
             finished, self.run = run, None
+            self.trace('run_end', run_kind=run['kind'], chat_id=run.get('chat_id'), chat_state=state, seconds=round(elapsed),
+                       dispatches=run.get('dispatches'))
             if (state in BUSY or run['kind'] == 'send') and run.get('chat_id') and run['chat_id'] not in self.retired_scans:
                 self.retired_scans.append(run['chat_id'])
             if run['kind'] == 'scan' and (state in BUSY or run.get('dispatches', 0) >= 3):
@@ -1164,7 +1597,10 @@ class Autopilot:
             w['next_poll'] = now + random.uniform(pace['poll_min'], pace['poll_max'])
             digest = self._probe(ch)
             if digest is None:
+                self.trace('probe', channel=ch['name'], result='unreadable', note=self.note)
                 continue
+            self.trace('probe', channel=ch['name'], changed=(digest != w.get('hash')) or None,
+                       candidates=len(w.get('candidates') or []) if w.get('candidates') is not None else None)
             if w.get('candidates') == [] and not self._followups_due(ch):
                 w['hash'] = digest
                 continue
@@ -1173,7 +1609,9 @@ class Autopilot:
                 w.update(wake_at=now + 3, reason='开始值班，先接手现有未回复的私信')
             elif digest != w['hash']:
                 w['hash'] = digest
-                w.update(wake_at=now + random.uniform(pace['read_min'], pace['read_max']) * 0.5, reason='收件箱有新消息')
+                # Successive changes inside the cooldown join one scan instead of one each.
+                w.update(wake_at=max(now + random.uniform(pace['read_min'], pace['read_max']) * 0.5,
+                                     w.get('last_scan', 0) + SCAN_COOLDOWN), reason='收件箱有新消息')
                 self.log('detected', f'{ch["name"]} 有新消息', channel=ch['name'])
             elif self.config['followup']['enabled'] and now - w.get('last_sweep', now) > FOLLOWUP_SWEEP and self._followups_due(ch):
                 w.update(wake_at=now + random.uniform(10, 60), reason='有私信到了跟进时间')
@@ -1190,25 +1628,60 @@ class Autopilot:
                 return True
         return False
 
+    def _identity_names(self, ch):
+        """Brand/shop names from the workspace identity, for spotting questions in groups."""
+        if not self.identity_for:
+            return []
+        try:
+            ident = self.identity_for(ch['name'], ch.get('url')) or {}
+        except Exception:
+            return []
+        names = [ident.get('identity'), ident.get('name')]
+        return [str(name).strip() for name in names if len(str(name or '').strip()) >= 2]
+
     def _probe(self, ch):
         actor = 'autopilot-probe'
         try:
-            self.browser.command({'action': 'goto', 'args': [ch['url']], 'chat_id': actor})
             # Prefer bounded list metadata. Group churn must not wake the model.
             from onboarding import SCAN_SCRIPT, scan_result
-            try:
-                page = scan_result(self.browser.command({'action': 'eval', 'args': [SCAN_SCRIPT], 'chat_id': actor}).get('output', ''))
-            except (ValueError, TypeError):
-                page = {}
+
+            def read():
+                try:
+                    return scan_result(self.browser.command({'action': 'eval', 'args': [SCAN_SCRIPT], 'chat_id': actor}).get('output', ''))
+                except (ValueError, TypeError):
+                    return {}
+
+            def settling(page):
+                # Virtual lists (Douyin) render rows a moment after the page loads.
+                return page.get('kind') == 'loading' or (page.get('kind') == 'inbox' and not page.get('items'))
+
+            page = read()
+            # Already on this inbox: read it in place. Reloading every poll resets
+            # the list, closes the open chat and makes every probe look "changed".
+            if page.get('url') != ch['url'] or page.get('kind') not in {'inbox', 'empty'}:
+                self.browser.command({'action': 'goto', 'args': [ch['url']], 'chat_id': actor})
+                page = read()
+                for _ in range(6):
+                    if not settling(page):
+                        break
+                    self.sleep(0.8)
+                    page = read()
+            self.trace('probe_read', channel=ch['name'], page=page.get('kind'), rows=len(page.get('items') or []) if page else None)
             if page.get('kind') in {'inbox', 'empty'}:
                 items = []
                 inventory_changed = False
+                inventory = {}
+                brands = None
+                for item in page.get('items', [])[:100]:
+                    for ref in thread_refs(item.get('url'), item.get('conversation_id')):
+                        inventory[ref] = {k: item.get(k) for k in ('recipient', 'conversation_id', 'url', 'conversation_type')}
+                self.watch.setdefault(ch['id'], {})['inventory'] = inventory
                 with self.lock:
                     known = {ref: copy.deepcopy(c) for c in self.conversations.values() if c.get('channel') == ch['name'] for ref in references(c)}
                 for item in page.get('items', [])[:100]:
                     existing = next((known[ref] for ref in references(item) if ref in known), {})
                     kind = room_type(item)
-                    if kind != 'group':
+                    if kind != 'group' and not id_room_type(item):
                         if existing.get('type_confirmed_by_user') or room_type(existing) in BLOCKED_ROOM_TYPES:
                             kind = room_type(existing)
                     if kind in BLOCKED_ROOM_TYPES:
@@ -1218,6 +1691,15 @@ class Autopilot:
                                 self.record_room_type(conv, {**item, 'conversation_type':kind})
                                 conv['inbox_preview'] = str(item.get('preview') or '')[:300]
                                 inventory_changed = True
+                        signal = ''
+                        if kind == 'group' and self.config.get('groups') == 'mentions':
+                            if brands is None:
+                                brands = self._identity_names(ch)
+                            signal = group_signal(item.get('preview'), brands)
+                        if not signal:
+                            continue
+                        items.append({**{k: item.get(k) for k in ('recipient', 'url', 'conversation_id', 'preview')},
+                                      'conversation_type': 'group', 'mention': True, 'signal': signal})
                         continue
                     items.append({k: item.get(k) for k in ('recipient', 'url', 'conversation_id', 'preview')})
                 if inventory_changed:
@@ -1231,7 +1713,7 @@ class Autopilot:
             else:
                 # Generic sites keep the existing snapshot adapter when DOM inventory is unavailable.
                 self.watch.setdefault(ch['id'], {}).pop('candidates', None)
-                out = self.browser.command({'action': 'snapshot', 'chat_id': actor}).get('output', '')
+                out = inbox_lines(self.browser.command({'action': 'snapshot', 'chat_id': actor}).get('output', ''))
         except Exception as error:
             self.note = f'{ch["name"]}：{error}'
             return None
@@ -1255,8 +1737,120 @@ class Autopilot:
             self._persist()
             self.status, self.note = 'working', reason
             self.log('scan', f'{current["name"]}：{reason}', chat_id=chat['id'])
+        self.trace('scan_start', channel=current['name'], reason=reason, chat_id=chat['id'])
+
+    def _channel(self, job):
+        return next((c for c in self.config['channels'] if job['channel'] in {c['id'], c['name']}), {})
+
+    def _direct_capable(self, job):
+        if not self.direct_send or job.get('direct_failed'):
+            return False
+        conv = self.conversations.get(job['key'], {})
+        if room_type(conv) != 'direct' and not job.get('approved_by_user'):
+            return False
+        if not direct_send.capable(job, conv, self._channel(job).get('url')):
+            return False
+        if thread_refs(job.get('url')):
+            return True
+        # Opening a row by ID is only as good as the ID: use it only when the
+        # inbox scanner itself saw that row under this person's name.
+        row = self._inventory(job['channel']).get(next(iter(thread_refs(conv.get('url'), conv.get('conversation_id'))), ''))
+        names = [conv.get('recipient'), job.get('recipient'), *conv.get('aliases', [])]
+        return bool(row) and any(same_person_label(row.get('recipient'), n) for n in names if n)
+
+    def _send_directly(self, job):
+        actor = 'autopilot-direct'
+        with self.lock:
+            conv = copy.deepcopy(self.conversations[job['key']])
+            job.update(status='sending', send_phase='checking', sender=actor, updated=_iso())
+            self.run = {'kind': 'direct', 'chat_id': actor, 'jobs': [job['id']], 'active_job': job['id'], 'started': time.time()}
+            self._persist()
+        dry = bool(self.config.get('dry_run'))
+        self.status, self.note = 'working', ('演练发送给' if dry else '正在发送给') + f' @{job["recipient"]}'
+        self.trace('send_start', job=job['id'], recipient=job['recipient'], mode='direct', dry_run=dry or None)
+        rehearsed = []
+
+        def phase(name):
+            with self.lock:
+                if job['status'] == 'sending':
+                    job['send_phase'] = name
+                    self.note = self.SEND_PHASES.get(name, self.note)
+            self.trace('send_phase', job=job['id'], phase=name)
+
+        def may_submit():
+            with self.lock:
+                if (job['status'] != 'sending' or job.get('cancel_requested_at') or self.closed.is_set()
+                        or not self._eligible(job, sending=True) or not self.config['on']):
+                    return False
+                if self.config.get('dry_run'):
+                    rehearsed.append(True)  # everything checked out; stop before Enter
+                    return False
+                job['send_phase'] = 'submitting'
+                self._persist()
+                return True
+
+        try:
+            result = direct_send.run(self.browser, actor, job, conv, self._channel(job).get('url'), phase=phase, may_submit=may_submit, sleep=self.sleep)
+        except Exception as error:
+            result = {'outcome': 'fallback', 'reason': str(error)[:200]}
+        finally:
+            try:
+                self.browser.release_owner(actor)
+            except Exception:
+                pass
+        with self.lock:
+            self.run = None
+            outcome = result['outcome']
+            if outcome == 'fallback' and job.get('send_phase') in {'submitting', 'confirming'}:
+                outcome = 'uncertain'
+            if job['status'] != 'sending':
+                outcome = 'cancelled'
+            elif rehearsed and outcome == 'cancelled':
+                outcome = 'rehearsed'
+            if outcome == 'rehearsed':
+                self._rehearse(job, '演练：会话、对方消息和输入框都核对通过，已在按发送前停下并清空输入框')
+            elif outcome == 'cancelled' and job['status'] == 'sending':
+                # Stopped before submit (lost eligibility, closing): nothing was sent.
+                job.update(status='ready', send_phase=None, sender=None, updated=_iso())
+            elif outcome == 'sent':
+                self._mark_sent(job)
+            elif outcome == 'fallback':
+                job.update(status='ready', send_phase=None, sender=None, direct_failed=result['reason'], send_after=time.time(), updated=_iso())
+            elif outcome == 'uncertain':
+                self._unknown_send(job, result['reason'] + '，请核对网页结果')
+            self._persist()
+        self.trace('send_end', job=job['id'], outcome=outcome, reason=result.get('reason') or None)
+        if outcome == 'sent':
+            self.log('sent', f'已回复 @{job["recipient"]}', recipient=job['recipient'], channel=job['channel'], body=(job['reply'] or '')[:300], job=job['id'])
+        elif outcome == 'rehearsed':
+            self.log('rehearsed', f'演练：本会发给 @{job["recipient"]}', recipient=job['recipient'], channel=job['channel'], body=(job['reply'] or '')[:300], job=job['id'])
+        elif outcome == 'fallback':
+            self.record({'event': 'autopilot_direct_fallback', 'job': job['id'], 'note': result['reason']})
+        return outcome
+
+    def _rehearse(self, job, reason):
+        """Dry run: record what would have been sent; the person's DMs stay untouched."""
+        job.update(status='rehearsed', send_phase=None, sender=None, reason=reason, updated=_iso())
+        conv = self.conversations.get(job['key'])
+        if conv is not None:
+            conv['last_handled_input'] = self._input_fingerprint(job.get('messages') or [])
 
     def _start_send(self, jobs):
+        with self.lock:
+            jobs = [j for j in jobs if j['status'] == 'ready' and self._eligible(j)]
+            busy = bool(jobs and jobs[0].get('worker') and self._status_of(jobs[0]['worker']) in BUSY)
+            direct = jobs[0] if jobs and not busy and self._direct_capable(jobs[0]) else None
+            if jobs and not busy and not direct and self.config.get('dry_run'):
+                job = jobs[0]
+                why = job.get('direct_failed') or '没有可直接打开的会话标识'
+                self._rehearse(job, f'演练：{why}，正式运行时会交给模型发送（未执行）')
+                self._persist()
+                self.trace('send_end', job=job['id'], outcome='rehearsed', mode='model', reason=why)
+                self.log('rehearsed', f'演练：本会由模型发给 @{job["recipient"]}', recipient=job['recipient'], channel=job['channel'], body=(job['reply'] or '')[:300], job=job['id'])
+                return
+        if direct:
+            self._send_directly(direct)
+            return
         with self.lock:
             jobs = [j for j in jobs if j['status'] == 'ready' and self._eligible(j)]
             if jobs and jobs[0].get('worker') and self._status_of(jobs[0]['worker']) in BUSY:
@@ -1284,6 +1878,8 @@ class Autopilot:
             for job in jobs:
                 job['sender'] = chat['id']
             self._persist()
+        self.trace('send_start', job=jobs[0]['id'], recipient=jobs[0]['recipient'], mode='model', chat_id=chat['id'],
+                   reason=jobs[0].get('direct_failed'))
         self.status, self.note = 'working', f'正在发送 {len(jobs)} 条回复'
 
     def observe_send_result(self, actor, action, result):
@@ -1304,6 +1900,32 @@ class Autopilot:
 
     SEND_PHASES = {'waiting': '等待发送', 'checking': '核对会话', 'typing': '正在输入回复',
                    'ready_to_submit': '准备提交回复', 'submitting': '正在提交回复', 'confirming': '确认发送结果'}
+
+    def authorize_browser_action(self, actor, action, args=()):
+        """Refuse a sender's submit until the room is known to be a direct chat.
+
+        Raised before the command runs; the sender can still look at the page
+        and report conversation_type=direct with duty-update, then submit."""
+        first = str(list(args)[0]) if args else ''
+        # Anything that can submit: an Enter-style key, a click or script while
+        # the reply is in the box, or raw typing that contains a newline.
+        if not ((action == 'press' and 'enter' in first.lower())
+                or action in {'click', 'eval'}
+                or (action == 'type' and '\n' in str(list(args)[-1] if args else ''))):
+            return
+        with self.lock:
+            run = self.run or {}
+            if not actor or run.get('kind') != 'send' or run.get('chat_id') != actor:
+                return
+            job = self.jobs.get(run.get('active_job') or '')
+            if not job or job['status'] != 'sending' or job.get('approved_by_user'):
+                return
+            if action in {'click', 'eval'} and job.get('send_phase') not in {'typing', 'ready_to_submit'}:
+                return
+            if room_type(self.conversations.get(job['key'], {})) != 'direct':
+                self.trace('submit_refused', job=job['id'], recipient=job['recipient'], room=room_type(self.conversations.get(job['key'], {})))
+                raise ValueError('还没确认这是单聊，不能提交。先在会话页看标题和成员数：是单聊就用 duty-update 报告 '
+                                 '"conversation_type":"direct" 后再发送；是群聊就报告 group 并结束这一条。')
 
     def browser_progress(self, actor, action, args=(), *, completed=False, failed=False):
         with self.lock:
@@ -1345,12 +1967,15 @@ class Autopilot:
             '已在工位处理或排队发送的会话不要重复派单；只有对方确实新增消息时才更新。派完就结束，浏览器需要让给发送任务。\n'
             f'1. 用 browser-workspace 打开收件箱，找出需要处理的会话：最后一条来自对方、我们还没回复的{followup}。\n'
             '本轮最多处理 3 位联系人、最多巡视 3 分钟；优先新增私信，派完立即结束，其他收件箱轮流处理。\n'
-            '群聊默认仅归档：先看会话类型、群标记或成员信息，不读取群历史，不派回复或跟进任务；不确定是单聊就先标 suspected_group。\n'
+            + ('群聊默认仅归档：先看会话类型、群标记或成员信息，不读取群历史，不派回复或跟进任务；不确定是单聊就先标 suspected_group。\n'
+               if self.config.get('groups') != 'mentions' else
+               '群聊只在有人 @ 我们、或点到我们的店名/账号名提问时处理：读最近 12 条，派单带 "mention": true 和 "conversation_type":"group"，每条消息带 "name"（发言人昵称）；既没有 @、也不是在问我们的群聊仅归档。'
+               '系统只会起草并交给用户确认，不会自动发到群里。不确定是单聊就先标 suspected_group。\n') +
             '发现群聊时调用 duty-update 带 conversation_type=group；疑似群聊用 suspected_group，不要误认成普通联系人。\n'
             '2. 对需要处理的单聊：打开后先读最近 12 条，必要时最多 40 条，总计不超过 12000 字；上下文不足交人工，不无限向上翻。然后派单：\n'
             f'   {HELPER} --action duty-dispatch --data '
             "'{\"channel\":\"" + ch['name'] + "\",\"recipient\":\"<对方账号>\",\"url\":\"<会话网址>\",\"followup\":false,\"conversation_type\":\"<direct|group|suspected_group|unknown>\", "
-            "\"messages\":[{\"from\":\"them|me\",\"text\":\"<原文>\",\"at\":\"<可见时间，没有就省略>\"}]}'\n"
+            "\"messages\":[{\"from\":\"them|me\",\"name\":\"<对方发言人昵称，多人对话时必填>\",\"text\":\"<原文>\",\"at\":\"<可见时间，没有就省略>\"}]}'\n"
             '   messages 按时间顺序，只写网页上真实可见的内容。\n'
             '   同一个联系人始终沿用同一个档案：先对照已知档案的会话网址和 aliases；昵称和账号可能不同，不要因此重复建档。\n'
             '   无法从网址提取会话 ID 的网站，可附 conversation_id（网页真实显示的稳定会话标识，不能填昵称或猜测）；也可附 account_id（真实账号 ID，不是昵称）。\n'
@@ -1368,8 +1993,12 @@ class Autopilot:
         dossier = {k: conv.get(k) for k in ('key', 'recipient', 'aliases', 'summary', 'stage', 'facts', 'followups', 'last_sent', 'goal', 'note')}
         dossier['merged_memories'] = [{k:r.get(k) for k in ('summary','stage','goal','note','facts') if r.get(k)} for r in conv.get('merged_records', [])]
         knowledge = str(self.knowledge_for() or '').strip() if self.knowledge_for else ''
-        knowledge_block = ('已保存的知识库（回复只能使用这里写明的事实；没写到的价格、规则和承诺要交给用户，不要编造）：\n'
-                           + knowledge[:6000] + '\n') if knowledge else '知识库里还没有已保存的资料。缺少事实时交给用户，不要编造。\n'
+        query = ' '.join([*(m['text'] for m in job.get('messages', [])[-6:] if m.get('from') != 'me'),
+                          conv.get('summary') or '', conv.get('stage') or '', conv.get('goal') or '', job.get('note') or ''])
+        selected = select_knowledge(knowledge, query)
+        knowledge_block = ('已保存的知识库' + ('（以下是与这段对话最相关的部分；需要其他事实时读 $CREATOROPS_CONTENT/knowledge/）' if len(selected) < len(knowledge) else '')
+                           + '，回复只能使用这里写明的事实；没写到的价格、规则和承诺要交给用户，不要编造：\n'
+                           + selected + '\n') if knowledge else '知识库里还没有已保存的资料。缺少事实时交给用户，不要编造。\n'
         return (
             f'【自动值班 · 工位】任务 {job["id"]}：{job["channel"]} 上 @{job["recipient"]} 的私信。\n'
             + knowledge_block
@@ -1388,21 +2017,32 @@ class Autopilot:
             f'   {HELPER} --action duty-reply --data '
             "'{\"job\":\"" + job['id'] + "\",\"action\":\"reply|handoff|achieved|skip\",\"text\":\"<要发出的正文>\","
             "\"stage\":\"<对话现在走到哪一步>\",\"summary\":\"<更新后的整段对话概括，3 句以内>\","
-            "\"facts\":[\"<对方已确认的关键事实>\"],\"reason\":\"<handoff/skip 的原因>\",\"achieved\":false}'\n"
+            "\"facts\":[\"<对方已确认的关键事实>\"],\"reason\":\"<handoff/skip 的原因>\",\"achieved\":false,"
+            "\"question\":\"<仅 handoff>\",\"severity\":\"<仅 handoff：must|review>\",\"holding\":\"<仅 handoff 且 review>\"}'\n"
             '   reply：直接给出要发的正文（按 02-turing.md 写得像人）；回复后目标就达成时带 "achieved": true。\n'
-            '   handoff：playbook 要求交人工或缺关键事实时，写清原因，不给正文。\n'
+            '   handoff：playbook 要求交人工或缺关键事实时使用，并且尽量让用户一键处理：\n'
+            '     reason 写清原因；question 写一个用户能直接回答的问题（例如"3 月 12 日还有档期吗？"）；\n'
+            '     text 写一份建议回复草稿（缺的事实用【待确认：…】标出），用户可以改后直接发送；\n'
+            '     severity：涉及钱、投诉/情绪激动、认真问是不是 AI、剧本明确要求的写 "must"，其余（缺事实、看不懂、身份不确定）写 "review"；\n'
+            '     severity 为 review 时再写 holding：一句不作任何承诺的过渡回复（例如"我确认一下再回复你"），用户长时间未处理时会先发这句。\n'
+            + ('   这是群聊里有人 @ 我们或在问我们：只写草稿，系统会交给用户确认后再发；messages 里的 name 是群成员昵称，回复要对准 @ 我们的那个人。\n' if job.get('group_draft') else '')
+            +
             '   achieved：目标已达成且不需要再回。skip：不需要回复（例如对方只是表情且无需回应）。\n'
+            '   对方只发分享卡片、表情或语气词，没有提问、看不出业务诉求时用 skip，不要 handoff；知识库为空本身不是交人工的理由。\n'
             '提交后用一句话说明你的决定，然后结束。'
         )
 
     def send_prompt(self, jobs):
         items = [{'job': j['id'], 'channel': j['channel'], 'recipient': j['recipient'], 'url': j.get('url'), 'inbox': j.get('inbox'), 'profile_url':j.get('profile_url'), 'search_scope':j.get('search_scope', 'contacts'), 'text': j['reply'],
+                  'conversation_type': room_type(self.conversations.get(j['key'], {})), 'approved_by_user': bool(j.get('approved_by_user')),
                   'last_seen': next((m['text'] for m in reversed(j['messages']) if m['from'] == 'them'), '')} for j in jobs]
         return (
             '【自动值班 · 工位发送】你继续负责同一联系人的发送；正文已准备好，不要重新拟写。浏览器仅在当前发送阶段授权使用。\n'
             f'{json.dumps(items, ensure_ascii=False)}\n'
             '逐条处理：\n'
-            '发送前先核对会话类型；发现群聊或疑似群聊时，不输入不发送，用 duty-update 标记 conversation_type=group/suspected_group 并结束该条。\n'
+            '发送前先核对会话类型；发现群聊或疑似群聊时，不输入不发送，用 duty-update 标记 conversation_type=group/suspected_group 并结束该条。'
+            'conversation_type 为 unknown 时，在会话页确认是单聊后先用 duty-update 报告 "conversation_type":"direct"，否则系统不允许提交。'
+            'approved_by_user 为 true 的是用户亲自确认过的回复（可能是群聊里被 @ 的回复），照常发送。\n'
             '1. 先打开本条指定渠道的 inbox，只搜索已有联系人和会话，核对 recipient 身份。已有会话 url 可直接打开并核对。不得自行转到主页或全局搜索。出现未搜索到相关内容、联系人不存在或两次查询仍无匹配时，立即用 duty-sent 报告 ok=false, blocker=contact_not_found，说明未发送，结束本轮；由用户选择全局搜索、调整账号或暂不处理。只有 search_scope=global（用户明确选择）时，才可在指定平台搜索主页或使用 profile_url，不得跨平台。\n'
             '2. 如果对方在 last_seen 之后又发了新消息，不要发送，读取最新可见消息后调用 '
             f'{HELPER} --action duty-sent --data \'{{"job":"<job>","requeue":true,"messages":[...最新可见消息...]}}\'，交回工位重写。\n'
