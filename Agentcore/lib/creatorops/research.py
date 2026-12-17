@@ -10,7 +10,9 @@ from contextlib import closing
 from decimal import Decimal, InvalidOperation
 
 from . import index
-from .providers.monid import request, inspect_price, parse
+from .providers.monid import request, inspect_price
+from .providers.tiktok_data import parse
+from .providers import kuplo, tikhub
 from .score import score_creator
 
 LOCK = threading.Lock()
@@ -89,7 +91,26 @@ def status(job, cancel=False):
 
 
 def submit(data, key, sync=False):
-    if not key:
+    provider = data.get("provider", "monid")
+    if provider in ("kuplo", "tikhub"):
+        if provider == "tikhub":
+            if not key or data.get("confirm_cost") is not True:
+                raise ValueError("请先连接 TikHub 并确认使用个人额度")
+            key = ("tikhub", key)
+            enabled = {"tiktok", *tikhub.SEARCH}
+        else:
+            key = kuplo.config()
+            enabled = kuplo.enabled()
+        platform = data.get("platform", "tiktok")
+        if (
+            not isinstance(platform, str)
+            or not key
+            or platform not in enabled
+            or data.get("mode") not in ("viral", "accounts")
+            or (platform != "tiktok" and data.get("mode") != "accounts")
+        ):
+            raise ValueError("Kuplo 找人服务未开通或不支持此平台")
+    elif provider != "monid" or not key:
         raise ValueError("请先在工作环境的数据来源中配置 Monid")
     mode = data.get("mode")
     query = str(data.get("query") or "").strip().lstrip("@")
@@ -125,6 +146,12 @@ def submit(data, key, sync=False):
         budget=float(budget),
         location=str(data.get("location") or "").strip()[:64],
     )
+    if provider in ("kuplo", "tikhub"):
+        opts.update(provider=provider, budget=0)
+        if platform != "tiktok":
+            if opts["min_views"]:
+                raise ValueError("此平台仅支持账号搜索")
+            opts["platform"] = platform
     job = str(uuid.UUID(str(data["id"]))) if data.get("id") else str(uuid.uuid4())
     with closing(index.connect()) as db:
         cleanup(db)
@@ -155,11 +182,20 @@ def recover(key):
         return
     with closing(index.connect()) as db:
         cleanup(db)
-        for (job,) in db.execute(
-            "SELECT id FROM discovery_jobs WHERE status IN ('pending','running')"
+        for job, options in db.execute(
+            "SELECT id,options FROM discovery_jobs WHERE status IN ('pending','running')"
         ):
-            if key:
-                launch(job, key)
+            if json.loads(options).get("provider") == "tikhub":
+                with db:
+                    db.execute("UPDATE discovery_jobs SET status='partial', message=? WHERE id=?", ("查询已中断，未自动重复扣费", job))
+                continue
+            access = (
+                kuplo.config()
+                if json.loads(options).get("provider") == "kuplo"
+                else key
+            )
+            if access:
+                launch(job, access)
 
 
 def check(db, job):
@@ -177,6 +213,27 @@ def call(db, job, key, mode, params, step, budget):
     ).fetchone()
     if prior and prior["payload"] is not None:
         return json.loads(prior["payload"])
+    if isinstance(key, tuple):
+        if prior:
+            raise ValueError("上次查询结果未确认，未自动重复请求")
+        with db:
+            db.execute(
+                "INSERT INTO discovery_calls(job,step,quote) VALUES(?,?,0)", (job, step)
+            )
+        check(db, job)
+        if key[0] == "tikhub":
+            try:
+                rows = tikhub.fetch(mode, params["sec_user_id" if mode=="posts" else "keyword"], key[1])
+            except Exception:
+                raise ValueError("TikHub 查询未完成，请核对密钥权限、余额和调用记录") from None
+        else:
+            rows = kuplo.lookup(key, job, step, mode, params)
+        with db:
+            db.execute(
+                "UPDATE discovery_calls SET payload=? WHERE job=? AND step=?",
+                (json.dumps(rows), job, step),
+            )
+        return rows
     run = prior and prior["run"]
     if prior and not run and time.time() - status(job)["created"] >= 6 * DAY:
         raise ValueError("旧任务已停止，请核对历史账单")
@@ -286,9 +343,13 @@ def search(db, job, key):
     )
     if mode == "viral":
         params["publish_time"] = 30
-    found = call(db, job, key, mode, params, "search", budget)
+    found = call(db, job, key, opts.get("platform", mode), params, "search", budget)
     seen = set()
-    warning = ""
+    warning = (
+        "免费额度只提供视频数据，尚未比较历史表现"
+        if mode == "viral" and isinstance(key, tuple) and key[0] == "local"
+        else ""
+    )
     for row in sorted(found, key=lambda x: x.get("views", 0), reverse=True):
         check(db, job)
         handle = row["handle"].casefold()
@@ -312,7 +373,7 @@ def search(db, job, key):
             ):
                 continue
         sec = row.pop("sec", None)
-        row["verified"] = (
+        row["verified"] = bool(row.get("url")) and (
             not opts["location"]
             or opts["location"].casefold() == row["location"].strip().casefold()
         )
@@ -325,6 +386,7 @@ def search(db, job, key):
             mode == "viral"
             and len(seen) <= 5
             and sec
+            and not (isinstance(key, tuple) and key[0] == "local")
             and not warning
             and row["verified"]
         ):
@@ -382,7 +444,7 @@ def worker(job, key):
                 message = (
                     str(exc)
                     if type(exc) is ValueError and len(str(exc)) < 80
-                    else "Monid 数据格式异常"
+                    else "搜索数据格式异常"
                 )
                 state = "partial" if status(job)["rows"] else "failed"
             with db:

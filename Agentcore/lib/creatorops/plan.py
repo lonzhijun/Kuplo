@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from .providers.base import fetch
+from .platforms import ALIASES, targets
 
 LOCATIONS = {
     "墨尔本": "Melbourne", "melbourne": "Melbourne", "melb": "Melbourne",
@@ -35,14 +36,7 @@ NICHES = {
     "生活方式": "lifestyle", "lifestyle": "lifestyle",
 }
 
-PLATFORMS = {
-    "x":"x", "twitter":"x", "推特":"x", "linkedin":"linkedin", "领英":"linkedin", "facebook":"facebook",
-    "instagram": "instagram", "ig": "instagram", "ins": "instagram",
-    "tiktok": "tiktok", "抖音": "douyin",
-    "youtube": "youtube", "油管": "youtube",
-    "小红书": "xiaohongshu", "xiaohongshu": "xiaohongshu",
-}
-
+PLATFORMS = ALIASES
 
 def plan_brief(brief: str, llm: bool = False) -> Dict[str, Any]:
     if llm:
@@ -77,7 +71,7 @@ def _heuristic(brief: str) -> Dict[str, Any]:
         keywords.insert(0, niche)
     query = " ".join(dict.fromkeys([*keywords, niche, location])).strip() or "creator"
     return {
-        "brief": brief, "platform": platform, "location": location, "niche": niche,
+        "brief": brief, "platform": platform, "platforms":targets(brief), "location": location, "niche": niche,
         "keywords": keywords[:6], "min_followers": lo, "max_followers": hi,
         "count": count, "youtube_query": query,
     }
@@ -114,7 +108,7 @@ def _llm_plan(brief: str) -> Dict[str, Any]:
     if not key:
         raise RuntimeError("no key")
     prompt = (
-        "Extract a creator-search plan as JSON with keys: platform (instagram|tiktok|youtube|xiaohongshu or empty), "
+        "Extract a creator-search plan as JSON with keys: platform (known platform ID or empty), "
         "location (city in English or empty), niche (one of skincare,beauty,fitness,food,fashion,parenting,tech,travel,lifestyle or empty), "
         "keywords (array, max 6), min_followers, max_followers, count, youtube_query. Brief: " + brief
     )
@@ -125,6 +119,7 @@ def _llm_plan(brief: str) -> Dict[str, Any]:
                             timeout=30).decode())
     plan = json.loads(data["choices"][0]["message"]["content"])
     plan["brief"] = brief
+    plan["platforms"] = targets(brief)
     plan.setdefault("count", 12)
     plan.setdefault("keywords", [])
     plan.setdefault("youtube_query", " ".join([plan.get("niche") or "", plan.get("location") or "", "creator"]).strip())

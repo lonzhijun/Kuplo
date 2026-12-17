@@ -1,10 +1,4 @@
-"""Modash BYO-key provider (enterprise API, optional).
-
-Modash does not publish a self-serve API, so the endpoint/payload are read from
-MODASH_API_URL / MODASH_API_PATH and the response parser is deliberately loose.
-Without both key and URL the provider reports itself unavailable instead of
-pretending it can search.
-"""
+"""Modash discovery using a personal API plan."""
 
 from __future__ import annotations
 
@@ -24,11 +18,12 @@ class ModashProvider(Provider):
         return bool(os.environ.get("MODASH_API_KEY") and os.environ.get("MODASH_API_URL"))
 
     def search(self, plan: Dict[str, Any], limit: int) -> List[Dict[str, Any]]:
-        key = os.environ.get("MODASH_API_KEY")
-        base = os.environ.get("MODASH_API_URL")
+        personal = getattr(self, "personal_key", None)
+        key = personal or os.environ.get("MODASH_API_KEY")
+        base = "https://api.modash.io/v1" if personal else os.environ.get("MODASH_API_URL")
         if not key or not base:
             raise ProviderUnavailable("modash: set MODASH_API_KEY and MODASH_API_URL")
-        path = os.environ.get("MODASH_API_PATH", "/discovery/search")
+        path = "/discovery/search" if personal else os.environ.get("MODASH_API_PATH", "/discovery/search")
         payload = {
             "query": " ".join(plan.get("keywords") or []) or plan.get("brief", ""),
             "platforms": [plan.get("platform")] if plan.get("platform") else ["instagram", "tiktok", "youtube"],
@@ -39,15 +34,23 @@ class ModashProvider(Provider):
                                      "max": plan.get("max_followers") or 10**9}
         if plan.get("location"):
             payload["locations"] = [plan["location"]]
+        if personal:
+            tags=plan.get("keywords") or [plan.get("niche") or plan.get("brief","")]
+            payload=dict(page=0,limit=min(15,limit),sort=dict(field="followers",direction="desc"),
+                         filter=dict(influencer=dict(relevance=["#"+t.strip().lstrip("#") for t in tags if t.strip()])))
         try:
             data = json.loads(fetch(base.rstrip("/") + path, data=json.dumps(payload).encode(),
                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
                                     timeout=90).decode())
         except Exception as exc:
-            raise ProviderUnavailable(f"modash: {exc}") from exc
-        rows = data.get("results") or data.get("creators") or data.get("data") or []
+            raise ProviderUnavailable("Modash 查询失败，请检查凭证和 API 套餐") from None
+        rows = data.get("influencers") or data.get("results") or data.get("creators") or data.get("data") or []
         out = []
         for row in rows:
+            if not isinstance(row,dict):
+                continue
+            if isinstance(row.get("profile"),dict):
+                row={**row,**row["profile"]}
             handle = row.get("username") or row.get("handle")
             if not handle:
                 continue

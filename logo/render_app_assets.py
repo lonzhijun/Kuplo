@@ -21,9 +21,9 @@ ROOT = Path(__file__).resolve().parent.parent
 ARTWORK = ROOT / "logo/kupo.mjs"
 DEFAULT_OUT = ROOT / "Agentcore/console/static/art"
 
-# macOS app icon grid: the rounded square fills the canvas, corner radius 185.4/1024.
+# macOS app icon grid: 824px plate on the 1024px canvas, corner radius 185.4/1024.
 ICON_RADIUS = 185.4
-ICON_BACKGROUND = "#ffffff"
+ICON_BACKGROUND = "linear-gradient(155deg, #669aff 0%, #336bf1 48%, #204cd3 100%)"
 
 CHROME_CANDIDATES = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -80,17 +80,17 @@ img {{ display: block; width: {size}px; height: {size}px; }}
 
 
 def icon_page(svg: Path, size: int) -> str:
-    """Keep the headset clear of the rounded corners of the white plate."""
+    """Inset the silhouette inside the rounded plate."""
     return f"""<!doctype html><meta charset="utf-8">
 <style>
 html, body {{ margin: 0; width: {size}px; height: {size}px; background: transparent; }}
-.plate {{ position: absolute; inset: 0; background: {ICON_BACKGROUND};
+.plate {{ position: absolute; inset: 9.765625%; background: {ICON_BACKGROUND};
          border-radius: {ICON_RADIUS / 1024 * size:.3f}px; }}
 .art {{ position: absolute; inset: 0; display: grid; place-items: center;
-       transform: scale(.84); }}
+       transform: scale({.82 * 824/1024}); }}
 .art img {{ display: block; width: {size}px; height: {size}px;
-           filter: drop-shadow(0 {10 / 1024 * size:.3f}px {18 / 1024 * size:.3f}px rgba(0,0,0,.06))
-                   drop-shadow(0 {2 / 1024 * size:.3f}px {4 / 1024 * size:.3f}px rgba(0,0,0,.04)); }}
+           filter: drop-shadow(0 {10 / 1024 * size:.3f}px {18 / 1024 * size:.3f}px rgba(12,28,94,.26))
+                   drop-shadow(0 {2 / 1024 * size:.3f}px {4 / 1024 * size:.3f}px rgba(12,28,94,.14)); }}
 </style>
 <div class="plate"></div><div class="art"><img src="{svg.as_uri()}"></div>
 """
@@ -112,7 +112,9 @@ def main() -> int:
     out = args.preview or args.out
     out.mkdir(parents=True, exist_ok=True)
     subprocess.run(["node", ARTWORK, out / "kupo"], check=True)
-    mark = (out / "kupo/mark.svg").resolve()
+    mark = ROOT / "logo/kuplo.svg"
+    if out.resolve() == DEFAULT_OUT.resolve():
+        shutil.copy2(mark, out.parent / "logo.svg")
 
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)

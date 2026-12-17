@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="logo/mascot-icon.svg" width="112" alt="Kuplo">
+<img src="Agentcore/console/static/art/kuplo-icon.png" width="112" alt="Kuplo">
 
 # Kuplo
 
-**替你值班的私信 Agent**
+**在 Mac 上找创作者、发邀约、跟进私信**
 
-接管任意网站的收件箱，按剧本回复、跟进、推进对话，<br>
-拿不准的事停下来交给你。
+告诉 Kuplo 想找什么样的人。选好名单后，让它按你的剧本跟进。<br>
+遇到需要你决定的事，打开卡片就能看到对方的原话。
 
-[![Version](https://img.shields.io/badge/version-v0.2.34-1f201d?style=flat-square)](https://kuplo.app)
+[![最新发布](https://img.shields.io/github/v/release/lonzhijun/Kuplo?label=Kuplo&style=flat-square)](https://github.com/lonzhijun/Kuplo/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20·%20Apple%20Silicon-1f201d?style=flat-square&logo=apple&logoColor=white)](https://github.com/lonzhijun/Kuplo/releases/latest)
 [![Engine](https://img.shields.io/badge/engine-DeepSeek%20Harness-2f5bea?style=flat-square)](THIRD-PARTY-NOTICES.md)
 [![CI](https://img.shields.io/github/actions/workflow/status/lonzhijun/Kuplo/ci.yml?style=flat-square&label=CI)](https://github.com/lonzhijun/Kuplo/actions)
@@ -19,125 +19,39 @@
 
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/duty-dark.png">
-  <img src="docs/images/duty.png" alt="Kuplo 私信值班：值班长盯着收件箱，三个工位正在并行处理对话" width="100%">
-</picture>
+<img src="docs/images/kuplo-office.png" alt="Kuplo 私信值班。两个工位正在写回复和跟进，另两个工位空闲。" width="100%">
+
+<sub>界面演示使用合成数据。工位随任务切换状态。</sub>
 
 </div>
 
-<br>
+## 从一份名单开始
 
-## 为什么是 Kuplo
+在「创作者」里输入一句话，例如「帮我找墨尔本的美食创作者，粉丝 1 万到 10 万，列出公开的合作邮箱」。Kuplo 会根据平台整理搜索路径和候选人。先核对主页、内容和公开联系方式，再选择想联系的账号。
 
-品牌联络、博主合作、客户咨询，很多生意发生在各个网站的私信里。没有开放接口，消息又多又碎，一不留神就晚回了一天。
+<img src="docs/images/kuplo-search.png" width="780" alt="创作者的自然语言搜索框与高级搜索入口">
 
-Kuplo 是一个会自己干活的 Agent：用**你的浏览器**打开这些收件箱，像一位守规矩的同事那样值班：先看清上下文，再按你写好的剧本回复；报价超出授权、知识库里查不到、对方情绪激动，它就停下来交给你。
+平台目录覆盖 TikTok、Instagram、YouTube、小红书、抖音等 18 个平台。各平台可用的网页搜索、账号查询、数据字段和登录要求不同。详细范围见[平台与查询方式](docs/TIKHUB-DISCOVERY.md)。
 
-<table>
-<tr>
-<td width="33%" valign="top">
+## 让每个收件箱按自己的规则值班
 
-**🖥 只走浏览器**
+- **登录工作浏览器**，添加收件箱。每个收件箱都有自己的 Bot，可以分别设置身份和长期偏好。
+- **写好剧本**，注明可以直接回复的内容、报价权限和需要交给你的问题。在知识库补充产品资料。建议先开启演练，检查草稿后再允许自动发送。
+- **查看回复工位**，确认哪些对话正在写回复、等待发送或跟进。需要自己操作网页时可以接管浏览器。
+- **处理例外**，在「需要你处理」里左右滑动卡片。必须由你决定的事项优先，同类按紧急程度排序。你可以直接处理，也可以点酷宝输入下一步要求。
 
-不需要平台 API。凡是你能在浏览器里登录、读到的私信收件箱，Kuplo 都能值班。
+<img src="docs/images/kuplo-review.png" width="780" alt="需要你处理的对话卡片，可查看原话、选择处理方式或指示助手">
 
-</td>
-<td width="33%" valign="top">
+## 安装与费用
 
-**📖 按剧本做事**
+1. 在 [GitHub 最新发布页](https://github.com/lonzhijun/Kuplo/releases/latest) 选择 DMG 或 ZIP，将 `Kuplo.app` 放进「应用程序」。适用于 Apple Silicon Mac，需 macOS 13 或更高版本。
+2. 使用 Chrome、Edge 或 Chromium 登录需要操作的网站。网页权限、登录状态和平台限制会影响可执行的操作。
+3. 在「工作环境 → 模型服务」填写自己的 [DeepSeek API 密钥](https://platform.deepseek.com/api_keys)。密钥请勿发进聊天框。
+4. 按需在「数据来源」连接 TikHub、Monid、Apify 或 Modash。只开通所需服务即可。[获取密钥与费用说明](docs/BETA-BYOK.md)
 
-目标、推进阶段、交接条件、说话风格都由你定。改完剧本，下一条私信就生效。
+公开测试期间 Kuplo 不收订阅费。模型和数据服务按各自规则计费，TikHub 充值进入该服务的账户。应用内置 Python 和 Node，当前下载包采用临时签名，尚未通过 Apple 公证。
 
-</td>
-<td width="33%" valign="top">
-
-**🙋 拿不准就交给你**
-
-越权的事不硬做，网站验证不绕过。处理完点「交还助手」，它接着推进。
-
-</td>
-</tr>
-</table>
-
-## 值班是怎么运转的
-
-```mermaid
-flowchart LR
-    I[("收件箱<br/>小红书 · Instagram · …")] -->|快照比对<br/>不调用模型| L["值班长<br/>唯一持有浏览器"]
-    L -->|派单：对话档案 + 最新消息| D1["工位 01"]
-    L --> D2["工位 02"]
-    L --> D3["工位 …06"]
-    D1 & D2 & D3 -->|回复| S["发送<br/>停顿 · 逐字输入"]
-    D1 & D2 & D3 -.->|越权 / 缺事实| H(["需要你处理"])
-    S --> I
-    H -.->|交还助手| L
-```
-
-1. **盯收件箱**：定时给每个收件箱拍快照，去掉时间、在线状态等噪音后比对。没有新消息就不唤醒模型。
-2. **值班长派单**：打开需要处理的对话，把网页上可见的上下文交给工位，自己不回复。
-3. **工位并行思考**：1–6 个工位同时工作，每个拿到「对话档案 + 最新消息 + 剧本 + 知识库」，决定回复、交给你、标记达成，或无需回复。
-4. **像人一样发送**：先停顿，再逐字输入；对方在这期间又发来消息，就退回工位重写。
-
-每段对话的记忆是一份精简的**对话档案**（概括、阶段、已确认事实），而不是一个越聊越长的会话，所以值多久的班都不会耗尽上下文。
-
-## 一眼看懂
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<img src="docs/images/handoff.png" alt="需要你处理">
-<p align="center"><b>需要你处理</b><br><sub>报价超出授权、知识库里没有的事实，集中在这里等你决定</sub></p>
-</td>
-<td width="50%" valign="top">
-<img src="docs/images/playbook.png" alt="剧本">
-<p align="center"><b>剧本</b><br><sub>总目标、推进阶段、达成标准和交接条件，用表单就能写</sub></p>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<img src="docs/images/knowledge.png" alt="知识库">
-<p align="center"><b>知识库</b><br><sub>产品、价格、条款、常见问题；助手只引用确认过的事实</sub></p>
-</td>
-<td width="50%" valign="top">
-<img src="docs/images/onboarding.png" alt="首次启动">
-<p align="center"><b>三步上手</b><br><sub>连接浏览器 → 搭建收件箱 → 品牌与剧本</sub></p>
-</td>
-</tr>
-</table>
-
-<sub>截图使用虚构的演示数据，品牌「青柚手作」及其中的联系人均不存在。</sub>
-
-## 功能
-
-| | |
-|---|---|
-| **私信值班** | 添加任意网站的收件箱，开始值班；多个工位并行准备回复，浏览器按顺序发出 |
-| **主动联系** | 没有对方消息时，按剧本写开场白，在收件箱里找到对方发出 |
-| **自动跟进** | 对方久未回复时按设定的间隔和次数跟进，可限定工作时段 |
-| **需要你处理** | 网站验证、人工交接、发送结果待核对，处理完交还助手 |
-| **对话档案** | 每位联系人一份档案：阶段、摘要、已确认事实、历次运行会话 |
-| **创作者** | 搜索、筛选、整理创作者名单，支持导入 CSV |
-| **新任务** | 首页直接交代网页任务：找博主、整理资料、生成进度简报 |
-
-## 开源核心
-
-这个仓库是 Kuplo 的**开源核心**，以 MIT 许可发布：Agent 的值班流水线、剧本、知识库、交接机制和桌面应用，全部在这里，可以自由使用、修改和二次开发。
-
-我们也在准备面向重度用户和团队的 **Kuplo Pro**，会在开源核心之上提供更多高级能力。开源核心会持续维护，不会因为 Pro 而被削减。想第一时间知道进展，可以关注 [kuplo.app](https://kuplo.app) 或给仓库点个 ⭐ Star。
-
-## 安装
-
-1. 下载 [**Kuplo-0.2.34-macOS-arm64.dmg**](https://github.com/lonzhijun/Kuplo/releases/download/v0.2.34/Kuplo-0.2.34-macOS-arm64.dmg)，把 `Kuplo.app` 拖进「应用程序」。
-2. 双击打开，按引导连接浏览器、添加收件箱、填写品牌资料。
-3. 填入你自己的 DeepSeek API Key。
-
-不需要终端，不需要另装 Python 或 Node。应用包里自带运行时、DeepSeek Harness 和 Playwright；工作浏览器使用本机的 Chrome、Edge 或 Chromium。
-
-> [!NOTE]
-> 当前为 **v0.2.34** 公开测试版，仅提供 Apple Silicon 构建（macOS 13+），采用临时签名，尚未经过 Apple 公证。
-
-关闭窗口后 Kuplo 继续在菜单栏值班；选择「退出 Kuplo」才会停止任务和本地服务。下次启动保留数据与值班设置，没确认的发送不会被重放，仍需你核对。
+关闭窗口后仍可在菜单栏值班。选择「退出 Kuplo」会停止本地服务。
 
 ## 数据与隐私
 
@@ -158,7 +72,7 @@ flowchart LR
 
 - 界面只监听 `127.0.0.1`，使用应用私有凭证。
 - 剧本和知识库属于你，升级应用不会覆盖；卸载应用也不会删除 `~/.Kuplo/`。
-- 调用模型时，当前任务所需的上下文会发送到你配置的模型服务。
+- 模型服务会收到任务所需的上下文。使用外部搜索时，查询条件或账号标识也会发送给所选服务。
 - 网站验证交给你本人完成；被认真问到“是不是机器人”时，助手不会否认。
 
 应用菜单里的「打开数据文件夹」可以直接查看这些文件。
@@ -167,7 +81,7 @@ flowchart LR
 
 ```sh
 # 开发依赖（固定当前引擎版本）
-npm install --prefix Agentcore/runtime @deepseek-ai/dsh@0.2.2-rc.1
+npm ci --prefix Agentcore/runtime
 npm ci --prefix Agentcore/browser
 
 # 开发入口：本机网页界面，同样使用 ~/.Kuplo 与单实例保护
@@ -179,9 +93,9 @@ npm ci --prefix Agentcore/browser
 python3 Agentcore/scripts/dev-app.py --install
 
 # 发布新版本（仅在明确要求发布时）：产物进 dist/releases/<version>/
-python3 Agentcore/scripts/release.py --version x.y.z \
+python3 Agentcore/scripts/release.py --version "$(cat VERSION)" \
   --python /path/to/standalone/bin/python3
-python3 Agentcore/scripts/desktop-smoke.py Agentcore/dist/releases/x.y.z/Kuplo.app
+python3 Agentcore/scripts/desktop-smoke.py Agentcore/dist/releases/$(cat VERSION)/Kuplo.app
 ```
 
 详见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
@@ -239,7 +153,7 @@ Kuplo 的执行引擎基于 DeepSeek Harness，浏览器操作由 [Playwright](h
 
 <div align="center">
 <br>
-<img src="logo/mascot-logo.svg" width="40" alt="">
+<img src="logo/kuplo.svg" width="40" alt="">
 <br>
 <sub>人不在，班照值。</sub>
 </div>

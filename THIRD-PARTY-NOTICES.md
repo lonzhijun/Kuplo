@@ -43,3 +43,7 @@ Kuplo 自身以 MIT 许可发布，见 [LICENSE](LICENSE)。本文件列出 `Kup
 - 来源：[LangBot SessionManager](https://github.com/langbot-app/LangBot/blob/6684a91279d3a0ed00ac765539624e9ac3a5199e/src/langbot/pkg/provider/session/sessionmgr.py#L451-L493)，LangBot contributors，Apache License 2.0。
 - Kuplo 将历史裁剪改为处理私信字典、保留完整未回复消息并使用独立档案。见 Agentcore/console/duty_bot.py。
 - 完整许可随包保存在 Agentcore/templates/LangBot-LICENSE。
+
+## Three.js
+
+首页和回复工位使用 Three.js 0.180.0。MIT 许可全文随应用保存在 `Agentcore/console/static/art/kupo/THREE-LICENSE.txt`。

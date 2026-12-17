@@ -25,15 +25,14 @@
     ['phone','刷手机'], ['book','看书'], ['music','听歌'],
     ['sleep','打盹'], ['coffee','喝咖啡'], ['writing','记笔记']
   ];
-  // Each transparent sheet contains two rows of three hand-drawn frames.
-  const frames = {
-    phone:['reading',0], book:['reading',1], music:['music',0], sleep:['music',1],
-    coffee:['coffee',0], writing:['coffee',1], dogKeys:['typing',0], catKeys:['typing',1],
-    cat:['blink',0], dog:['blink',1], puzzled:['reaction',0], cheer:['reaction',1]
+  // Keep duty state identifiers stable across existing sessions.
+  const poses = {
+    phone:'seat-phone', book:'seat-book', music:'seat-music', sleep:'seat-sleep',
+    coffee:'seat-coffee', writing:'seat-writing', dogKeys:'seat-type', catKeys:'seat-reply',
+    cat:'lead-on', dog:'seat-ready', puzzled:'question', cheer:'done'
   };
   function pet(action) {
-    const [sheet,row] = frames[action];
-    return `<span class="pet" data-action="${action}" data-row="${row}" aria-hidden="true"><img src="/static/art/kupo/pets/${sheet}.webp" alt="" width="1536" height="1024"></span>`;
+    return `<span class="pet" data-action="${action}" aria-hidden="true"><img src="/static/art/kupo/${poses[action]}.svg" alt="" width="112" height="112"></span>`;
   }
   function leads(mood, sent) {
     const resting = mood === 'off' || mood === 'idle';

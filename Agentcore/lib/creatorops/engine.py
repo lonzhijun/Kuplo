@@ -14,15 +14,19 @@ CONFIDENCE = {"modash": 0.9, "apify": 0.85, "youtube": 0.55, "browser": 0.45, "s
 
 
 def search(brief: str, limit: int = 12, providers: List[str] | None = None,
-           platform: str = "", llm: bool = False, store: bool = True) -> Dict[str, Any]:
+           platform: str = "", llm: bool = False, store: bool = True, source_key=None) -> Dict[str, Any]:
     plan = plan_brief(brief, llm=llm)
     if platform:
         plan["platform"] = platform
     count = max(1, min(limit or plan.get("count") or 12, 50))
     reg = registry()
+    if source_key:
+        for name in ("apify","modash"):
+            if name in (providers or []):
+                reg[name].personal_key = source_key(name)
     # browser.search always refuses. The product search button asks for seed and
     # the configured sources explicitly; this default stays the live public sources.
-    names = providers or [name for name in [*DEFAULT_PROVIDERS, "apify", "modash"]
+    names = providers or [name for name in DEFAULT_PROVIDERS
                           if reg[name].available() and (not plan.get("platform") or reg[name].platform in {plan["platform"], "mixed"})]
     errors: List[Dict[str, str]] = []
     found: Dict[tuple, Dict[str, Any]] = {}
@@ -129,6 +133,10 @@ def provider_status() -> list[dict]:
             ok = bool(os.environ.get("MODASH_API_KEY") and os.environ.get("MODASH_API_URL"))
             rows.append({"name": name, "available": ok,
                          "reason": "Modash 已配置" if ok else "未配置：需要 MODASH_API_KEY + MODASH_API_URL", "kind": "paid"})
+    from .providers import kuplo
+    if kuplo.config():
+        rows.append(dict(name="kuplo", available=True, kind="included",
+                         reason="多平台找人", platforms=sorted(kuplo.enabled()), explicit_only=True))
     rows.append(dict(name="monid",available=bool(os.getenv("MONID_API_KEY")),kind="paid",
                      reason="仅在选择 Monid 时按次计费",explicit_only=True))
     return rows

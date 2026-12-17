@@ -42,7 +42,8 @@ body:not(.has-conversation) .web-topline h1 { visibility: hidden; }
 }
 .chat-main .home-hero {grid-template-columns:minmax(0,1fr) 156px;margin-top:clamp(30px,8vh,90px)}
 .home-hero .home-mark,.home-hero .home-mark img {width:156px;height:134px}
-.home-hero .home-mark {animation-fill-mode:backwards}
+.home-hero .home-mark {position:relative;animation-fill-mode:backwards}
+.home-mark canvas {position:absolute;inset:0;margin:auto;height:100%;width:auto;pointer-events:none}
 .home-hero .greeting {font-size:clamp(27px,3vw,36px);text-wrap:pretty}
 .home-hero .home-lead {color:var(--text-2);margin-top:6px}
 .home-hero .home-meta {margin-bottom:6px}

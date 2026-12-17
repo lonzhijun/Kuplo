@@ -18,7 +18,7 @@ const saveState=()=>taskContext.save('discovery',discoveryState());
 $('#brief').addEventListener('input',()=>{state.brief=$('#brief').value;saveState();});
 window.addEventListener('pagehide',()=>{const saved=discoveryState();taskContext.write('discovery',saved);fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({discovery:saved}),keepalive:true}).catch(()=>{});});
 const PLAT_LOGO = { instagram: "/static/logos/instagram.svg", tiktok: "/static/logos/tiktok.svg", x: "/static/logos/x.svg", xiaohongshu: "/static/logos/xiaohongshu.svg" };
-const PLAT_NAME = { instagram: "Instagram", tiktok: "TikTok", douyin:"抖音", youtube: "YouTube", x: "X", xiaohongshu: "小红书", linkedin: "LinkedIn", facebook: "Facebook" };
+const PLAT_NAME = { instagram: "Instagram", tiktok: "TikTok", douyin:"抖音", youtube: "YouTube", x: "X", xiaohongshu: "小红书", linkedin: "LinkedIn", facebook: "Facebook", reddit:"Reddit",pinterest:"Pinterest",twitch:"Twitch",bilibili:"B站",kuaishou:"快手",weibo:"微博",wechat_mp:"微信公众号",wechat_channels:"视频号",zhihu:"知乎",xigua:"西瓜视频" };
 const platMark = (platform) => {
   const key = (platform || "").toLowerCase();
   const src = PLAT_LOGO[key];
@@ -75,7 +75,7 @@ async function load() {
   state.hasNext=(data.creators||[]).length>state.pageSize;
   state.creators=(data.creators||[]).slice(0,state.pageSize);
   state.stats = data.stats || null;
-  for(const platform of Object.keys(state.stats?.platforms||{})){if(![...$('#platform').options].some(o=>o.value===platform)){const option=document.createElement('option');option.value=platform;option.textContent=({x:'X',linkedin:'LinkedIn',facebook:'Facebook'})[platform]||platform;$('#platform').append(option);}}
+  for(const platform of Object.keys(state.stats?.platforms||{})){if(![...$('#platform').options].some(o=>o.value===platform)){const option=document.createElement('option');option.value=platform;option.textContent=PLAT_NAME[platform]||platform;$('#platform').append(option);}}
   render();
   saveState();
 }
@@ -221,7 +221,8 @@ ask.onsubmit = async event => {
   $('#go').disabled = true;
   $('#note').textContent = '正在开始查找…';
   try {
-    await taskContext.submit('请帮我找创作者。'+brief+'\n沿用已有条件，只追问会影响结果的关键信息。用 creator-search 查找真实主页，保存候选并列出推荐理由。只找人，不联系。未经明确指定，不使用付费来源。',{newChat:true});
+    const hint = '用 creator-search --routes 按目标平台先查已有名单，多平台时用 --discover 批量启动已开通的 Kuplo 搜索，再按返回的浏览器路径核实其余平台。仅提交公开关键词，合并去重，说明各平台实际覆盖情况。';
+    await taskContext.submit('请帮我找创作者。'+brief+'\n沿用已有条件，只追问会影响结果的关键信息。用 creator-search 查找真实主页，保存候选并列出推荐理由。只找人，不联系。未经明确指定，不使用付费来源。'+hint,{newChat:true});
   } catch (error) {
     $('#note').textContent = error.message;
   } finally {
@@ -538,6 +539,7 @@ $('#add-profile-form').onsubmit=async event=>{
   const tabs = [...document.querySelectorAll('[data-find]')];
   const label = {pending:'已排队',running:'正在查找',completed:'已完成',partial:'部分完成',failed:'查找失败',cancelled:'已取消',expired:'研究明细已过期'};
   let mode = 'default', busy = false, timer, job, configured = false;
+  let managed = false, source='';
   const saved = () => taskContext.read('monid-'+mode);
   function lock(value) {
     busy = value;
@@ -554,13 +556,13 @@ $('#add-profile-form').onsubmit=async event=>{
     job=data.id;
     const running=['pending','running'].includes(data.status);
     note.textContent=[label[data.status],data.options.query, data.rows.filter(c=>c.verified).length+' 位入库 · '+data.rows.filter(c=>!c.verified).length+' 位待核实 · '+data.calls+' 次调用',
-      '已结算 $'+data.spent, data.held?'待核账 $'+data.held:'', data.message,
+      data.options.provider==='kuplo'?'Kuplo 找人':data.options.provider==='tikhub'?'费用见 TikHub 账单':'已结算 $'+data.spent, data.held?'待核账 $'+data.held:'', data.message,
       new Date(data.created*1000).toLocaleString()].filter(Boolean).join('  ·  ');
     const peak=Math.max(1,...data.rows.map(c=>c.multiple||0));
     $('#find-results').innerHTML=data.rows.map(c=>`
       <article class="hit">
-        <div><a href="${safeProfile(c.url)}" target="_blank" rel="noreferrer">@${esc(c.handle)}</a>
-          <small>${fmt(c.followers)} 粉丝 · ${esc(c.location||'地区未知')}${c.verified?'':' · 地区待核实'}</small></div>
+        <div>${c.url?`<a href="${safeProfile(c.url)}" target="_blank" rel="noreferrer">@${esc(c.handle)}</a>`:esc(c.name||c.handle)}
+          <small>${fmt(c.followers)} 粉丝 · ${esc(c.location||'地区未知')}${c.verified?'':c.url?' · 地区待核实':' · 主页待核实'}</small></div>
         ${c.video?`<div><a href="${safeProfile(c.video)}" target="_blank" rel="noreferrer">${fmt(c.views)} 播放 ↗</a>
           <small>${new Date(c.date*1000).toLocaleDateString()} · ${c.samples??0} 条对照作品${c.analysis_cost!=null?' · 分析 $'+c.analysis_cost:''}</small></div>
           <div>${c.multiple!=null?`<b>${c.multiple}×</b><span class="hit-meter"><i style="width:${100*c.multiple/peak}%"></i></span><small>平时播放中位数 ${fmt(c.median)}</small>`:c.samples!=null?'样本不足或中位数为零':'未分析'}</div>`:
@@ -586,43 +588,81 @@ $('#add-profile-form').onsubmit=async event=>{
     $('#research').hidden=mode==='default';
     taskContext.write('finder-mode',mode);
     if(mode==='default')return;
+    $('#find-platform').hidden=true;
+    $('#network').hidden=false;
     const ig=mode==='instagram';
     $('#network').textContent=ig?'Instagram':'TikTok';
     fields.query.placeholder=ig?'输入一个用户名，例如 @studio':'输入领域关键词，例如 pottery';
     $('#view-floor').hidden=mode!=='viral';
-    $('#find-help').textContent='Monid 按次计费 · '+({viral:'近 30 天，排除最近 48 小时。最多分析播放量前 5 位，按播放量与平时中位数的比值排序。',accounts:'按公开关键词搜索，最多 20 位。',instagram:'查询公开资料并更新本地名单。'})[mode];
+    const help=({viral:'近 30 天，排除最近 48 小时。最多分析播放量前 5 位，按播放量与平时中位数的比值排序。',accounts:'按公开关键词搜索，最多 20 位。',instagram:'查询公开资料并更新本地名单。'})[mode];
     $('#find-results').replaceChildren();
     note.textContent='';
     form.reset();
     configured=false;
+    managed=false;
+    $('#find-help').textContent=help;
+    $('#find-settings').hidden=true;
+    fields.budget.closest('label').hidden=true;
     job=saved();
     lock(false);
     try {
       const res=await taskContext.request('/api/providers');
       if(next!==mode)return;
-      configured=res.providers.some(p=>p.name==='monid'&&p.available);
-      $('#find-settings').textContent=configured?'Monid 已配置 ↗':'配置 Monid ↗';
-      lock(false);
+      const selector=$('#find-provider');
+      const choices=(ig?['monid']:['kuplo','tikhub','monid']).filter(name=>res.providers.some(p=>p.name===name&&p.available));
+      const names={kuplo:'Kuplo',tikhub:'TikHub',monid:'Monid'};
+      selector.replaceChildren(...choices.map(key=>new Option(names[key],key)));
+      selector.hidden=choices.length<2;
+      configured=choices.length>0;
+      function applySource(){
+        source=selector.value;
+        managed=source==='kuplo'||source==='tikhub';
+        const service=res.providers.find(p=>p.name===source);
+        const picker=$('#find-platform');
+        picker.hidden=!(managed && mode==='accounts');
+        $('#network').hidden=!picker.hidden;
+        picker.replaceChildren(...(service?.platforms||['tiktok']).map(key=>new Option(PLAT_NAME[key]||key,key)));
+        picker.value='tiktok';
+        $('#find-settings').hidden=configured;
+        fields.budget.closest('label').hidden=source!=='monid';
+        fields.budget.required=source==='monid';
+        $('#find-help').textContent=(source==='kuplo'?'使用 Kuplo 额度 · ':source?names[source]+' 按次计费 · ':'')+help;
+        lock(false);
+      }
+      selector.onchange=()=>{applySource();$('#find-results').replaceChildren();note.textContent='';};
+      applySource();
       if(job) {
         lock(true);
         const data=await taskContext.request('/api/research/status',{id:job});
         if(next!==mode || data.id!==job)return;
-        for(const [k,v] of Object.entries(data.options)) if(fields[k])fields[k].value=v||'';
+        for(const [k,v] of Object.entries(data.options)) if(fields[k] && !(k==='budget' && data.options.provider))fields[k].value=v||'';
+        if(managed && mode==='accounts' && data.options.platform && [...$('#find-platform').options].some(o=>o.value===data.options.platform))$('#find-platform').value=data.options.platform;
         renderReport(data);
-      } else if(!configured)note.textContent='先在工作环境保存 Monid 密钥，即可使用此搜索方式。';
+      } else if(!configured)note.textContent=ig?'在数据来源中连接 Monid 即可查询。':'连接 TikHub 或 Monid 后即可查询。';
     }catch(e){if(next===mode)error(e);}
   }
+  $('#find-platform').onchange=()=>{ $('#find-results').replaceChildren();note.textContent=''; };
   tabs.forEach(t=>t.onclick=()=>select(t.dataset.find));
   $('#find-settings').onclick=()=>window.creatoropsOpen('/static/workbench.html?view=connections&section=sources');
   form.onsubmit=async event=>{
     event.preventDefault();
     if(!configured||busy)return;
     const values=Object.fromEntries(new FormData(form));
+    if(managed) {
+      values.provider=source;
+      if(source==='tikhub'){
+        const count=mode==='viral'?6:1;
+        if(!confirm('将使用你的 TikHub 密钥，最多调用 '+count+' 次接口，可能扣除 TikHub 余额。继续查询？'))return;
+        values.confirm_cost=true;
+      }
+      if(mode==='accounts')values.platform=$('#find-platform').value;
+      delete values.budget;
+    }
     job=crypto.randomUUID();
     taskContext.write('monid-'+mode,job);
     lock(true);
     $('#find-results').replaceChildren();
-    note.textContent='正在核对报价…';
+    note.textContent=managed?'正在查找…':'正在核对报价…';
     try { renderReport(await taskContext.request('/api/research',{...values,mode,id:job})); }
     catch(e){
       if(e instanceof TypeError) return poll(job);

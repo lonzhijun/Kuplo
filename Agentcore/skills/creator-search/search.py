@@ -24,8 +24,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--brief", default="", help="natural-language search brief")
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--providers", default="", help="comma list: seed,youtube,browser,apify,modash")
+    ap.add_argument("--providers", default="", help="seed,youtube,browser,apify,modash or standalone kuplo/monid with --query")
     ap.add_argument("--platform", default="")
+    ap.add_argument("--discover", action="store_true", help="Start included searches and return browser routes")
+    ap.add_argument("--routes", action="store_true", help="Plan platform searches locally without buying any calls")
     ap.add_argument("--llm", action="store_true", help="let DeepSeek extract the query plan")
     ap.add_argument("--no-store", action="store_true")
     ap.add_argument("--json", action="store_true")
@@ -33,19 +35,40 @@ def main() -> int:
     ap.add_argument("--shortlist", action="store_true", help="with --list: only shortlisted")
     ap.add_argument("--mode",choices=["accounts","viral","instagram"],default="accounts")
     ap.add_argument("--budget",default="0.10")
-    ap.add_argument("--query",help="Public Monid keyword or username")
+    ap.add_argument("--query",help="Public search keyword or username")
     ap.add_argument("--location",default="")
     ap.add_argument("--min-followers",type=int,default=0)
     ap.add_argument("--max-followers",type=int,default=0)
     ap.add_argument("--min-views",type=int,default=0)
     args = ap.parse_args()
-    if args.providers=="monid":
+    if args.routes or args.discover:
+        from creatorops.platforms import plan_search, dispatch
+        try:
+            routes = plan_search(args.brief,args.query,args.platform.split(",") if args.platform else None)
+        except ValueError as exc:
+            ap.error(str(exc))
+        if args.discover:
+            import os, runpy, uuid
+            if args.no_store or args.routes or args.mode != "accounts" or args.min_views:
+                ap.error("--discover is for saved account searches only")
+            if not args.platform and args.brief.strip() != "全平台":
+                ap.error("Specify --platform IDs or --brief 全平台")
+            run = runpy.run_path(str(CORE/"skills/creator-outreach/workflow.py"))["run"]
+            operation = os.getenv("CREATOROPS_AGENT_TASK_ID") or str(uuid.uuid4())
+            dispatch(routes,args.query,vars(args),operation,run)
+        print(json.dumps(routes,ensure_ascii=False))
+        return 0
+    if args.providers in ("monid","kuplo"):
         if not args.query or args.no_store:
-            ap.error("Monid requires --query and stores results locally")
+            ap.error("Research requires --query and stores results locally")
         import runpy
         run = runpy.run_path(str(CORE/"skills/creator-outreach/workflow.py"))["run"]
-        print(json.dumps(run("research",{k:vars(args)[k] for k in (
-            "query","mode","budget","location","min_followers","max_followers","min_views")}),ensure_ascii=False))
+        fields = ("query", "mode", "budget", "location", "min_followers", "max_followers", "min_views")
+        payload = {field: vars(args)[field] for field in fields}
+        payload["provider"] = args.providers
+        if args.platform:
+            payload["platform"] = args.platform
+        print(json.dumps(run("research", payload), ensure_ascii=False))
         return 0
 
     if args.list:

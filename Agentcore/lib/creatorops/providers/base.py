@@ -42,6 +42,10 @@ def parse_count(text: str | None) -> int | None:
 def fetch(url: str, *, data: bytes | None = None, headers: Dict[str, str] | None = None, timeout: int = 30) -> bytes:
     # Call urlopen the same way existing tests stub it: read() directly, no context manager.
     request = urllib.request.Request(url, data=data, headers=headers or {}, method="POST" if data is not None else "GET")
+    if request.has_header("Authorization"):
+        from .tiktok_data import NoRedirect
+        with urllib.request.build_opener(NoRedirect).open(request,timeout=timeout) as response:
+            return response.read()
     return urllib.request.urlopen(request, timeout=timeout).read()
 
 

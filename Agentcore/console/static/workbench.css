@@ -299,3 +299,21 @@ body[data-view=library] {--library-blue:light-dark(#2757ac,#a6c5ff)}
   [data-view=library] .wb-search {flex:1 1 135px}
   #library-sort {font-size:13px;padding-left:8px}
 }
+
+/* Personal search credentials */
+.wb-sources #plan-name { font-size:12px; font-weight:400; color:var(--text-3); margin-left:8px }
+.source-list { margin-top:20px; border-block:1px solid var(--line) }
+.source-list article { padding:18px 0 }
+.source-list article + article { border-top:1px solid var(--line) }
+.source-row,.source-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px 20px }
+.source-row h3 { font-size:14px; font-weight:600; margin:0 }
+.source-row p { margin:4px 0 0; font-size:13px; color:var(--text-3); line-height:1.5 }
+.source-link { display:inline-flex; gap:3px; align-items:center; color:var(--text-2); font-size:13px; font-weight:500; text-decoration:none }
+.source-link:hover { color:var(--text); text-decoration:underline }
+.source-link .ic { width:14px; height:14px }
+.source-topup { padding:20px 0 }
+.source-topup .source-link { color:var(--text); font-weight:600 }
+.wb-sources form[hidden],.wb-sources button[hidden] { display:none }
+.wb-sources form { grid-template-columns:minmax(0,1fr) auto auto; margin-top:12px; padding-top:0; border:0 }
+.wb-sources form input { width:100%; min-width:0 }
+.wb-sources [role=status]:not(:empty) { margin:8px 0 0 }

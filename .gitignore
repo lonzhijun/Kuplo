@@ -13,7 +13,9 @@ __pycache__/
 node_modules/
 
 # 运行时、构建产物与本机数据
-Agentcore/runtime/
+Agentcore/runtime/*
+!Agentcore/runtime/package.json
+!Agentcore/runtime/package-lock.json
 Agentcore/home/
 Agentcore/state/
 Agentcore/dist/
@@ -38,3 +40,17 @@ Kuplo-*-macOS-*.zip
 # 字体：MiSans 许可允许嵌入应用，不允许再分发字体文件本身，因此不入库
 Agentcore/console/static/fonts/MiSans-*.woff2
 docs/REVIEW-TODO.md
+Agentcore/.dev/
+
+# Local tools, previews and private reports
+.ruff_cache/
+.work/handoff-cards/
+.work/kuplo-landing/
+.work/preview/
+.work/monid-integration-*/*.json
+reports/*
+!reports/kuplo-message-attribution-2026-12-02/
+
+# Local discovery enrollment and service receipts
+discovery-access.json
+attempts.sqlite*

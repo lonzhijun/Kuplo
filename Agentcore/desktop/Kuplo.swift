@@ -148,6 +148,12 @@ final class Kuplo: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     func applicationDidFinishLaunching(_ notification: Notification) {
         let existing = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.kuplo.desktop").first { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
         if let existing { existing.activate(options: []); NSApp.terminate(nil); return }
+        // Dev keeps its bundle identifier across local builds. Bypass the Dock's
+        // cached artwork when the installed icon changes without a version bump.
+        if isDev, let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let icon = NSImage(contentsOf: url) {
+            NSApp.applicationIconImage = icon
+        }
         makeMenus()
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(self, name: "kuploNavigation")

@@ -43,7 +43,7 @@ PRODUCT, STATE = PATHS.product, PATHS.state
 sys.path.insert(0, str(AGENTCORE / "lib"))
 sys.path.insert(0, str(CONSOLE))
 
-from creatorops import research
+from creatorops import research, platforms as creator_platforms
 from creatorops import engine as discovery_engine  # noqa: E402
 from creatorops import index as discovery_index  # noqa: E402
 from creatorops import outreach as discovery_outreach  # noqa: E402
@@ -60,6 +60,7 @@ from creator_actions import CreatorActions
 from autopilot import Autopilot  # noqa: E402
 from content import Content  # noqa: E402
 from secrets_store import Secrets  # noqa: E402
+import entitlements
 from vault import default_vault, mask  # noqa: E402
 STATIC = CONSOLE / "static"
 DEV = os.environ.get("KUPLO_DEV") == "1"
@@ -287,6 +288,7 @@ ONBOARDING = Onboarding(STATE / 'onboarding', browser=BROWSER, autopilot=AUTOPIL
                         established=lambda: bool(AGENT_CHAT.list() or workspace_config.load().get('brand') or (STATE / 'workspace.json').exists()))
 CONNECTION_FIELDS={
     "monid": ["MONID_API_KEY"],
+    "tikhub": ["TIKHUB_API_KEY"],
     "apify": ["APIFY_TOKEN"], "modash": ["MODASH_API_KEY", "MODASH_API_URL"],
     "browser": ["CREATOROPS_BROWSER"],
 }
@@ -979,6 +981,34 @@ def batch_shortlist(body):
     return {'updated': [i for i in ids if i in known], 'failed': [i for i in ids if i not in known]}
 
 
+def source_key(provider):
+    name = CONNECTION_FIELDS[provider][0]
+    return key_vault().get('source.' + name) or os.environ.get(name, '')
+
+
+def providers():
+    rows = discovery_engine.provider_status()
+    rows.append(dict(name='tikhub', kind='paid', explicit_only=True,
+                     platforms=sorted({'tiktok', *research.tikhub.SEARCH})))
+    for row in rows:
+        name = row['name']
+        if name in ('monid','apify','modash','tikhub'):
+            row.update(available=bool(source_key(name)), explicit_only=True,
+                       reason='使用个人密钥，按服务商规则计费')
+    return {'providers': rows}
+
+
+def submit_research(body):
+    entitlements.require('creator_search')
+    provider = body.get('provider','monid')
+    if provider == 'kuplo':
+        return research.submit(body,None)
+    entitlements.require('byok')
+    if provider not in ('tikhub','monid'):
+        raise ValueError('不支持的搜索来源')
+    return research.submit(body,source_key(provider))
+
+
 def save_connection(body):
     provider=body.get("provider")
     if provider not in CONNECTION_FIELDS:
@@ -986,15 +1016,23 @@ def save_connection(body):
     with WORKFLOW_LOCK:
         file=STATE / "connections.json"
         values=read_json(file,{})
-        for key in CONNECTION_FIELDS[provider]:
+        key=CONNECTION_FIELDS[provider][0]
+        value=str(body.get("values",{}).get(key,"")).strip()
+        if provider=='browser':
+            value='' if body.get("disconnect") else value
+            values[key]=os.environ[key]=value
+        else:
             if body.get("disconnect"):
-                values[key] = ""
-                os.environ[key] = ""
-                continue
-            value=str(body.get("values",{}).get(key,"")).strip()
-            if value:
-                values[key]=value
-                os.environ[key]=value
+                key_vault().delete('source.' + key)
+            else:
+                entitlements.require('byok')
+                if not value or not value.isascii() or not value.isprintable() or ' ' in value or len(value)>4096:
+                    raise ValueError("请填写有效的密钥")
+                key_vault().set('source.' + key,value)
+            # Clear legacy plaintext only for the source explicitly edited.
+            for field in CONNECTION_FIELDS[provider]:
+                values[field]=''
+                os.environ.pop(field,None)
         write_json(file, values)
     record_event({"event":"connection_configured","provider":provider})
     return {"ok":True,"provider":provider}
@@ -1178,7 +1216,8 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/library': lambda: library(),
                 '/api/doc': lambda: doc(q.get("kind", ["playbook"])[0], q.get("name", [""])[0]),
                 '/api/creators/contact-options': lambda: CREATOR_ACTIONS.options([int(i) for i in q.get('ids', [''])[0].split(',') if i.isdigit()]),
-                '/api/providers': lambda: {"providers": discovery_engine.provider_status()},
+                '/api/providers': providers,
+                '/api/entitlements': entitlements.current,
                 '/api/health': lambda: {"ok": True, "mode": "live", "transport": "browser"},
             }
             if u.path in routes:
@@ -1278,7 +1317,7 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/content/doc': lambda: CONTENT.write(body.get('kind', 'playbook'), body.get('name', ''), body.get('text', '')),
                 '/api/content/doc/delete': lambda: CONTENT.delete(body.get('kind', 'playbook'), body.get('name', '')),
                 '/api/content/reset': lambda: CONTENT.reset(),
-                '/api/research': lambda: research.submit(body,os.getenv('MONID_API_KEY')),
+                '/api/research': lambda: submit_research(body),
                 '/api/research/status': lambda: research.status(body.get('id')),
                 '/api/research/cancel': lambda: research.status(body.get('id'),cancel=True),
                 '/api/secrets': lambda: SECRETS.set(body),
@@ -1357,10 +1396,10 @@ class Handler(BaseHTTPRequestHandler):
                 required = CONNECTION_FIELDS.get(provider)
                 if not required:
                     raise ValueError("未知连接")
-                if not all(os.environ.get(key) for key in required):
+                if not source_key(provider):
                     raise ValueError("连接配置尚未填写完整")
                 if provider == "monid":
-                    research.inspect_price(os.environ["MONID_API_KEY"],"accounts")
+                    research.inspect_price(source_key("monid"),"accounts")
                     return self._json({"ok":True,"message":"已验证账号搜索报价，未购买数据"})
                 if provider == "browser":
                     if os.environ.get("CREATOROPS_BROWSER") != "1" or not shutil.which("ego-browser"):
@@ -1379,7 +1418,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": "brief required"}, 400)
                 providers = body.get("providers") or None
                 limit = int(body.get("limit") or 12)
-                result = discovery_engine.search(brief, limit=limit, providers=providers, store=True)
+                entitlements.require("creator_search")
+                if providers and any(name in providers for name in ("modash","apify")):
+                    entitlements.require("byok")
+                result = discovery_engine.search(brief, limit=limit, providers=providers, store=True, source_key=source_key)
                 previous = workspace_state().get('discovery', {})
                 result['task_id'] = 'search-' + uuid.uuid4().hex
                 workspace_state({'discovery': {**previous, 'taskId': result['task_id'], 'brief': brief, 'resultIds': [c['id'] for c in result['results']],
@@ -1419,7 +1461,7 @@ class Handler(BaseHTTPRequestHandler):
                         platform = str(r.get("platform") or "instagram").strip().lower()
                         if u.path == '/api/browser/creators':
                             host=urlparse(public_url(r.get('url'))).hostname.removeprefix('www.')
-                            platform={'twitter.com':'x','x.com':'x','instagram.com':'instagram','youtube.com':'youtube','tiktok.com':'tiktok','xiaohongshu.com':'xiaohongshu'}.get(host,host)
+                            platform=creator_platforms.platform_for_host(host)
                         followers = r.get("followers")
                         if isinstance(followers, str):
                             followers = parse_count(followers)
@@ -1503,7 +1545,7 @@ def main():
     url = f"http://{args.host}:{srv.server_port}/"
     os.environ["CREATOROPS_CONSOLE_URL"] = url.rstrip('/')
     write_workflow_auth()
-    research.recover(os.getenv("MONID_API_KEY"))
+    research.recover(source_key("monid"))
     ready_file = os.environ.get('KUPLO_READY_FILE')
     if ready_file:
         write_json(Path(ready_file), {'pid': os.getpid(), 'url': url})

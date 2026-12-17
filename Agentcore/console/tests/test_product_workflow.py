@@ -76,7 +76,9 @@ class ProductWorkflowTests(unittest.TestCase):
                 first.result(timeout=2)
                 second.result(timeout=2)
         stored = json.loads((self.root / 'connections.json').read_text())
-        self.assertEqual(stored, {'APIFY_TOKEN': 'fake-apify', 'MODASH_API_KEY': 'fake-modash', 'MODASH_API_URL': 'https://example.test'})
+        self.assertEqual(stored, {'APIFY_TOKEN': '', 'MODASH_API_KEY': '', 'MODASH_API_URL': ''})
+        self.assertEqual(server.source_key('apify'), 'fake-apify')
+        self.assertEqual(server.source_key('modash'), 'fake-modash')
 
     def test_failed_or_stopped_preparation_can_be_retried_without_editing_text(self):
         for status in ('error', 'stopped'):

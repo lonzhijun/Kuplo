@@ -107,43 +107,10 @@
 .pet-pair .pet {flex:0 0 55%}
 .pet-pair .pet + .pet {margin-left:-10%}
 .pet {display:block;position:relative;overflow:hidden;aspect-ratio:1;pointer-events:none}
-.pet img {position:absolute;width:300%;max-width:none;height:200%;left:var(--first,0%);top:0}
-.pet[data-row="1"] img {top:-100%}
+.pet img {display:block;width:100%;height:100%;object-fit:contain}
+.pet-pair .pet + .pet {transform:scaleX(-1)}
 .desk .pet {width:70%;max-width:144px;margin:auto}
 .desk[data-facing=left] .pet {transform:scaleX(-1)}
-.pet[data-action=cat],.pet[data-action=dog] {--first:-6.25%;--last:-193.75%;--loop:blink-pet;--period:4.6s}
-.pet[data-action=dog] {--period:3.7s}
-.pet[data-action=dog] img {top:-93.75%}
-.pet[data-action=phone],.pet[data-action=book] {--first:-2%;--last:-198%}
-.pet[data-action=book] {--period:5.2s}
-.pet[data-action=music] {--period:1.8s;--loop:rock-pet}
-.pet[data-action=sleep] img {top:-94%}
-.pet[data-action=sleep] {--period:4.8s;--loop:rock-pet}
-.pet[data-action=writing] {--period:2.3s}
-.pet[data-action=catKeys],.pet[data-action=dogKeys] {
-  --first:-3.5%;--last:-196%;--loop:rock-pet;--period:1.12s;top:5px
-}
-.pet[data-action=catKeys] {--period:1.34s}
-.pet[data-action=catKeys] img {top:-96%}
-.pet[data-action=cheer] img {left:-198%}
-@media (prefers-reduced-motion:no-preference) {
-  .pet img {animation:var(--loop,read-pet) var(--period,3.8s) steps(1,end) infinite}
-  .pet[data-action=cheer] img {animation:cheer-pet 1.4s steps(1,end) 1}
-  .desk:nth-child(even) img {animation-delay:-.74s}
-  .desk:nth-child(3n) img {animation-delay:-1.3s}
-}
-@keyframes read-pet {
-  0%,96% {left:var(--first,0%)} 66%,90% {left:-100%} 73% {left:var(--last,-200%)}
-}
-@keyframes blink-pet {
-  0% {left:var(--first)} 82%,97% {left:-100%} 85% {left:var(--last)}
-}
-@keyframes rock-pet {
-  0% {left:var(--first,0%)} 25%,75% {left:-100%} 50% {left:var(--last,-200%)}
-}
-@keyframes cheer-pet {
-  0% {left:-2%} 14% {left:-100%} 30% {left:-198%}
-}
 .desk:first-child .desk-scene::before {border-radius:9px 0 0 6px}
 .desk:last-child .desk-scene::before {border-radius:0 9px 6px 0;right:0}
 .desk:only-child .desk-scene::before {border-radius:9px}
@@ -325,4 +292,28 @@
   #bot-list { gap:6px; }
   #bot-list button { flex:1 1 auto; padding:8px 10px; }
   #bot-profile { padding:16px; }
+}
+
+/* The HTML desks remain the accessible status layer and WebGL fallback. */
+.studio {position:relative;width:100%;min-width:0}
+.studio canvas {display:none}
+.studio.has-room {max-width:820px;margin:auto}
+.has-room canvas {display:block;width:100%;aspect-ratio:1.8;height:auto}
+.has-room #desks {position:absolute;inset:0;max-width:none;display:block}
+.has-room .desk-scene {display:none}
+.has-room .desk {position:absolute;transform:translate(-50%,-50%);width:max-content}
+.has-room .desk header {margin:0;padding:2px 9px;gap:5px;border-radius:20px;background:#fffffff5;
+  box-shadow:0 1px 4px #32355712,0 0 0 1px #3235570c}
+.has-room .desk-state,.has-room .desk-no {font-size:12px}
+.has-room .desk:nth-child(1) {left:var(--x0);top:var(--y0)}
+.has-room .desk:nth-child(2) {left:var(--x1);top:var(--y1)}
+.has-room .desk:nth-child(3) {left:var(--x2);top:var(--y2)}
+.has-room .desk:nth-child(4) {left:var(--x3);top:var(--y3)}
+.has-room .desk:nth-child(5) {left:var(--x4);top:var(--y4)}
+.has-room .desk:nth-child(6) {left:var(--x5);top:var(--y5)}
+
+@container (max-width:590px) {
+  .has-room #desks {position:static;display:grid;grid-template-columns:repeat(auto-fit,minmax(102px,1fr));gap:4px;margin:8px 0}
+  .has-room #desks .desk {position:static;transform:none;width:100%}
+  .has-room .desk header {padding:2px 0;box-shadow:none;background:none}
 }

@@ -1,6 +1,6 @@
 {
   "fill" : {
-    "solid" : "extended-gray:1.00000,1.00000"
+    "solid" : "srgb:0.20000,0.41961,0.94510,1.00000"
   },
   "groups" : [
     {
@@ -9,7 +9,7 @@
           "image-name" : "kuplo-cat.png",
           "name" : "kuplo-cat",
           "position" : {
-            "scale" : 0.84,
+            "scale" : 0.82,
             "translation-in-points" : [
               0,
               0

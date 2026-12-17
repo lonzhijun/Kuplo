@@ -20,7 +20,7 @@ class ApifyProvider(Provider):
         return bool(os.environ.get("APIFY_TOKEN"))
 
     def search(self, plan: Dict[str, Any], limit: int) -> List[Dict[str, Any]]:
-        token = os.environ.get("APIFY_TOKEN")
+        token = getattr(self, "personal_key", None) or os.environ.get("APIFY_TOKEN")
         if not token:
             raise ProviderUnavailable("apify: APIFY_TOKEN not set")
         actor = os.environ.get("APIFY_ACTOR", DEFAULT_ACTOR)
@@ -32,12 +32,12 @@ class ApifyProvider(Provider):
             "resultsType": "details",
             "resultsLimit": limit,
         }
-        url = f"https://api.apify.com/v2/acts/{actor}/run-sync-get-dataset-items?token={token}"
+        url = f"https://api.apify.com/v2/acts/{actor}/run-sync-get-dataset-items"
         try:
             items = json.loads(fetch(url, data=json.dumps(payload).encode(),
-                                     headers={"Content-Type": "application/json"}, timeout=120).decode())
+                                     headers={"Content-Type": "application/json", "Authorization": "Bearer "+token}, timeout=120).decode())
         except Exception as exc:
-            raise ProviderUnavailable(f"apify: {exc}") from exc
+            raise ProviderUnavailable("Apify 查询失败，请检查凭证和用量") from None
         out = []
         for row in items if isinstance(items, list) else items.get("items", []):
             handle = row.get("username") or row.get("ownerUsername")

@@ -1,12 +1,30 @@
 # 库宝
 
-单独出镜的库宝使用手绘猫咪。原画帧存放在 `logo/frames/`，每条 WebP 横排三帧，静态标志单独使用透明猫头原画 `mark.webp`。
-运行 `node logo/kupo.mjs` 将帧带、裁切范围和切帧时序打包为独立 SVG，沿用原来的场景文件名。
-系统启用减少动态效果时只显示静帧。私信长桌的猫狗共用图集位于
-`Agentcore/console/static/art/kupo/pets/`，由私信页面直接按行切帧。单工位由猫咪值班。
+静态品牌标志以 [kuplo.svg](kuplo.svg) 为准。用 `python3 logo/render_app_assets.py` 同步透明标志、网页图标、Icon Composer 图层和蓝底应用图标。桌面构建通过 `Agentcore/scripts/app_icon.py` 生成十种尺寸的 ICNS。
 
-运行 `python3 logo/render_app_assets.py` 可同时更新 SVG、侧栏标志、网页图标和
-macOS 图标源文件和 Icon Composer 的猫头图层。需要 Node、Chrome 和 Pillow。使用 `--preview DIR` 单独预览。
+Three.js 模型与 14 组动作位于 `logo/model/kupo.js`。三渲二材质和轮廓见 `cel.js`，SVG 备用道具见 `props.mjs`。
+首页可见时按需加载本地 WebGL2 模块，指针在角色上移动时转头。
+
+回复工位在 `office.js` 中共用一个 WebGL2 画布。
+`room.js` 按 1 至 6 个实际工位安排座次，`furniture.js` 提供 3D 道具和家具。
+只读取现有展示层的动作名。离开可视区时暂停，减少动态效果时仅在布局或状态变化时重绘。
+只改办公室时运行 `npm --prefix logo/model run office`，再运行 `python3 whitebox/checks/verify_duty_view.py`。
+
+其他场景和不支持 WebGL2 的设备使用同一模型生成的 SVG 动画。
+减少动态效果时停用实时渲染并显示静帧。历史手绘素材保留供追溯。
+
+从仓库根目录执行以下命令。构建需要 Node、Chrome 和 Pillow。
+
+```sh
+npm --prefix logo/model ci
+npm --prefix logo/model run build
+python3 logo/render_app_assets.py
+python3 whitebox/checks/verify_kupo.py
+```
+
+前两步构建本地模块和透明帧带。更新 Three.js 时同步复制其 LICENSE 到
+`Agentcore/console/static/art/kupo/THREE-LICENSE.txt`。
+使用已有帧带时可直接运行第三步生成 35 个 SVG、侧栏标志、网页和应用图标及 Icon Composer 图层。加 `--preview DIR` 单独预览。
 开发版与正式版均从同一份 PNG 构建应用图标。原始圆球设计保留在
 `Agentcore/console/static/art/kuplo-logo-v3.png`。
 

@@ -103,4 +103,18 @@
 <script src="/static/home-greeting.js?v=1"></script>
 <script id="kuplo-handoff-actions" src="/static/handoff-actions.js?v=6"></script>
 <script src="/static/web.js?v=50"></script>
+<script type="module">
+  const host=document.querySelector('.home-mark');
+  const motion=matchMedia('(prefers-reduced-motion: no-preference)');
+  let visible=false;
+  const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;load()});
+  function load() {
+    if (!visible || !motion.matches) return;
+    observer.disconnect();
+    motion.removeEventListener('change',load);
+    import('/static/art/kupo/home.js').then(module=>module.mount(host)).catch(()=>{ /* SVG fallback */ });
+  }
+  motion.addEventListener('change',load);
+  observer.observe(host);
+</script>
 </body></html>

@@ -1,7 +1,7 @@
 # Kuplo 图标
 
-用 Icon Composer 打开 [kuplo.icon](../kuplo.icon) 即可查看当前猫头标志。白色底板上的
-`Assets/kuplo-cat.png` 居中显示，缩放为 84%。在仓库根目录运行
+用 Icon Composer 打开 [kuplo.icon](../kuplo.icon) 即可查看当前猫头标志。蓝色底板上的
+`Assets/kuplo-cat.png` 居中显示，缩放为 82%。Icon Composer 使用纯蓝预览，ICNS 构建使用蓝色渐变和 macOS 图标留白。在仓库根目录运行
 `python3 logo/render_app_assets.py` 可从同一份猫头原画同步生成该图层和应用图标。
 开发版与正式版打包时都读取 `Agentcore/console/static/art/kuplo-icon.png`。
 

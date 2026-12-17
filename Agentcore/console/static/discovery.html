@@ -44,12 +44,12 @@
 <nav class="finder-tabs" aria-label="发现方式">
 
   <button aria-pressed="false" data-find="viral">找潜力创作者</button>
-  <button aria-pressed="false" data-find="accounts">TikTok 找人</button>
+  <button aria-pressed="false" data-find="accounts">搜账号</button>
   <button aria-pressed="false" data-find="instagram">查 Instagram 主页</button>
 </nav>
 <section id="research" hidden>
   <form id="finder">
-    <div class="finder-line"><strong id="network">TikTok</strong>
+    <div class="finder-line"><select id="find-provider" aria-label="搜索服务" hidden></select><strong id="network">TikTok</strong><select aria-label="账号搜索平台" id="find-platform" hidden></select>
       <input name="query" required maxlength="100" aria-label="关键词或用户名" placeholder="搜索内容关键词，例如 pottery">
       <button class="primary" id="find-submit">开始查找</button>
       <button type="button" id="find-stop" hidden>取消</button>
@@ -61,7 +61,7 @@
       <label id="view-floor">最低播放<input name="min_views" type="number" min="0" placeholder="不限"></label>
       <label>预算 USD<input name="budget" required type="number" min="0.000001" max="100" step="any" value="0.10"></label>
     </div>
-    <div class="finder-caption"><span id="find-help"></span><button type="button" id="find-settings">配置 Monid ↗</button></div>
+    <div class="finder-caption"><span id="find-help"></span><button type="button" id="find-settings">连接数据来源 ↗</button></div>
   </form>
   <div id="find-progress" role="status"></div>
   <div id="find-results"></div>

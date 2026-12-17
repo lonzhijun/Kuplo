@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs",
+    "build": "npm run render && esbuild home.js --bundle --format=esm --minify --outfile=../../Agentcore/console/static/art/kupo/home.js && npm run office",
+    "office": "esbuild office.js --bundle --format=esm --minify --outfile=../../Agentcore/console/static/art/kupo/office.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.56.1",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

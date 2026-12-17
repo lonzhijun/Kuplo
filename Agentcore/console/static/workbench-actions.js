@@ -97,7 +97,7 @@ if(view==='connections'){
  $('.wb-heading').after(sections);document.body.dataset.settings='channels';
  sections.querySelectorAll('button').forEach(button=>button.onclick=()=>{document.body.dataset.settings=button.dataset.settings;sections.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));});
  const browser=document.createElement('section');browser.id='browser-settings';sections.after(browser);window.creatoropsBrowserPanel(browser);
- const model=document.createElement('section');model.className='wb-model-settings';model.innerHTML='<div class="wb-section-head"><h2>模型服务</h2><p id="model-copy">密钥只保存在这个 Kuplo 里，不会读取其他程序留下的密钥。</p></div><div class="key-saved" id="model-saved" hidden><div><span>已保存的密钥</span><code id="model-preview"></code><small id="model-storage"></small></div><div class="key-saved-actions"><button type="button" class="wb-button btn-sm" id="model-test-saved">测试连接</button><button type="button" class="wb-button btn-sm" id="model-replace">更换密钥</button></div></div><form id="model-form"><label><span>API Key</span><input name="key" type="password" autocomplete="off" placeholder="sk-…" required></label><button class="wb-primary">保存并继续</button><button type="button" class="wb-button" id="test-model">测试连接</button><p role="status"></p></form>';
+ const model=document.createElement('section');model.className='wb-model-settings';model.innerHTML='<div class="wb-section-head"><h2>模型服务 <a class="source-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">获取 DeepSeek 密钥 ↗</a></h2><p id="model-copy">密钥只保存在这个 Kuplo 里，不会读取其他程序留下的密钥。</p></div><div class="key-saved" id="model-saved" hidden><div><span>已保存的密钥</span><code id="model-preview"></code><small id="model-storage"></small></div><div class="key-saved-actions"><button type="button" class="wb-button btn-sm" id="model-test-saved">测试连接</button><button type="button" class="wb-button btn-sm" id="model-replace">更换密钥</button></div></div><form id="model-form"><label><span>API Key</span><input name="key" type="password" autocomplete="off" placeholder="sk-…" required></label><button class="wb-primary">保存并继续</button><button type="button" class="wb-button" id="test-model">测试连接</button><p role="status"></p></form>';
  browser.after(model);
  const storageText=kind=>kind==='keychain'?'已加密保存在 macOS 钥匙串':'保存在本机（仅你可读）';
  const loadModel=()=>api('/api/model').then(status=>{
@@ -123,24 +123,77 @@ if(view==='connections'){
    catch(error){model.querySelector('[role=status]').textContent=error.message;}finally{button.disabled=false;}
  };
  const keys=document.createElement('section');keys.className='wb-model-settings wb-keys';
- keys.innerHTML='<div class="wb-section-head"><h2>API 连接</h2><p>想让助手接入某个服务的官方 API（X、邮件、表格、CRM……），直接在对话里告诉它并给出 key，它会存在这里并自己写好调用工具。也可以在这里手动添加。</p></div><div class="key-list" id="key-list"></div><form id="key-form"><label><span>名称</span><input name="name" placeholder="X_API_KEY" required pattern="[A-Za-z][A-Za-z0-9_]+"></label><label><span>密钥</span><input name="value" type="password" autocomplete="off" required></label><label><span>用途</span><input name="note" placeholder="X 官方 API"></label><button class="wb-primary">保存</button><p role="status"></p></form>';
+ keys.innerHTML='<div class="wb-section-head"><h2>API 连接</h2><p>想让助手接入某个服务的官方 API（X、邮件、表格、CRM……），在这里添加密钥。创作者搜索请前往「数据来源」。不要在聊天中发送密钥。</p></div><div class="key-list" id="key-list"></div><form id="key-form"><label><span>名称</span><input name="name" placeholder="X_API_KEY" required pattern="[A-Za-z][A-Za-z0-9_]+"></label><label><span>密钥</span><input name="value" type="password" autocomplete="off" required></label><label><span>用途</span><input name="note" placeholder="X 官方 API"></label><button class="wb-primary">保存</button><p role="status"></p></form>';
  model.after(keys);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const loadKeys=()=>api('/api/secrets').then(d=>{const list=keys.querySelector('#key-list');list.innerHTML=(d.items.length?`<p class="key-storage">${esc(storageText(d.storage))}，这里只显示前后几位</p>`:'')+(d.items.length?d.items.map(k=>`<div class="key-row"><code>${esc(k.name)}</code><span>${esc(k.note||'')}</span><small class="key-mask">${esc(k.preview)}</small><button type="button" class="text-btn btn-sm btn-danger" data-key="${esc(k.name)}">删除</button></div>`).join(''):'<p class="key-empty">还没有保存的 API 密钥</p>');list.querySelectorAll('[data-key]').forEach(b=>b.onclick=async()=>{if(!confirm('删除 '+b.dataset.key+'？助手将无法再使用它。'))return;await api('/api/secrets/delete',{name:b.dataset.key});loadKeys();});}).catch(()=>{});
  loadKeys();
  keys.querySelector('form').onsubmit=async event=>{event.preventDefault();const status=keys.querySelector('[role=status]');try{await api('/api/secrets',Object.fromEntries(new FormData(event.target)));event.target.reset();status.textContent='已保存';loadKeys();}catch(error){status.textContent=error.message;}};
- const sources=document.createElement('section');sources.className='wb-model-settings wb-sources';
- sources.innerHTML='<div class="wb-section-head"><h2>数据来源</h2><p>YouTube 和演示名单不用密钥。Apify 和 Modash 使用已有的连接接口，密钥只保存在本机。</p></div><form id="apify-form"><h3>Apify</h3><label><span>APIFY_TOKEN</span><input name="APIFY_TOKEN" type="password" autocomplete="off"></label><button class="wb-primary">保存 Apify</button><button type="button" class="wb-button" data-test="apify">测试配置</button><p data-for="apify" role="status"></p></form><form id="modash-form"><h3>Modash</h3><label><span>MODASH_API_KEY</span><input name="MODASH_API_KEY" type="password" autocomplete="off"></label><label><span>MODASH_API_URL</span><input name="MODASH_API_URL" autocomplete="off" placeholder="https://"></label><button class="wb-primary">保存 Modash</button><button type="button" class="wb-button" data-test="modash">测试配置</button><p data-for="modash" role="status"></p></form>';
- sources.insertAdjacentHTML('afterbegin', '<form id="monid-form"><h3>Monid · 创作者搜索</h3><label><span>API Key</span><input name="MONID_API_KEY" type="password" autocomplete="off" required></label><button class="wb-primary">保存密钥</button><button type="button" class="wb-button" data-test="monid">测试连接</button><button type="button" class="wb-button" id="disconnect-monid">断开</button><p data-for="monid" role="status"></p></form>');
- const monidStatus=sources.querySelector('[data-for=monid]');
- api('/api/providers').then(d=>monidStatus.textContent=d.providers.some(p=>p.name==='monid'&&p.available)?'已配置 · 仅主动搜索时计费':'未配置').catch(()=>{});
- sources.querySelector('#disconnect-monid').onclick=async()=>{try{await api('/api/connections',{provider:'monid',disconnect:true});monidStatus.textContent='已断开';}catch(e){monidStatus.textContent=e.message;}};
+ const sources=document.createElement('section');
+ sources.className='wb-model-settings wb-sources';
+ const vendors=[
+   ['tikhub','TikHub','TIKHUB_API_KEY','多平台搜账号、找潜力创作者','https://user.tikhub.io/dashboard/api'],
+   ['monid','Monid','MONID_API_KEY','TikTok 搜索、Instagram 主页查询','https://app.monid.ai/access/api-keys'],
+   ['apify','Apify','APIFY_TOKEN','Instagram 搜索，使用 API Token','https://console.apify.com/settings/integrations'],
+   ['modash','Modash','MODASH_API_KEY','创作者搜索，需单独开通 API 套餐','https://marketer.modash.io/developer']
+ ];
+ const external=(url,label)=>`<a class="source-link" href="${url}" target="_blank" rel="noopener noreferrer">${label} ${glyph(icons.arrow)}</a>`;
+ sources.innerHTML=`<div class="wb-section-head"><h2>创作者搜索 <span id="plan-name"></span></h2>
+   <p>按需连接一个服务即可。密钥保存在本机，查询费用由服务商收取。</p></div>
+   <div class="source-list">${vendors.map(([id,name,key,hint,url])=>`
+    <article data-source="${id}">
+      <div class="source-row"><div><h3>${name}</h3><p>${hint}</p></div>
+      <div class="source-actions">${external(url,id==='apify'?'获取 Token':'获取密钥')}
+        <button type="button" class="wb-button btn-sm" aria-controls="${id}-form" aria-expanded="false">连接</button>
+      </div></div>
+      <form id="${id}-form" hidden>
+        <label><span>${name} ${id==='apify'?'API Token':'API Key'}</span>
+        <input type="password" name="${key}" placeholder="粘贴后保存" required maxlength="4096" autocomplete="off"></label>
+        <button class="wb-primary">保存</button>
+        <button type="button" class="text-btn btn-sm btn-danger" data-remove hidden>断开</button>
+      </form>
+      <p role="status"></p>
+    </article>`).join('')}</div>
+    <div class="source-row source-topup"><div><h3>TikHub 余额</h3>
+      <p>充值前请确认登录的是密钥所属账号。充值只增加 TikHub 余额。</p></div>
+      ${external('https://user.tikhub.io/dashboard/add-credit','去 TikHub 充值')}</div>`;
  keys.after(sources);
- const saveSource=(provider,form)=>form.onsubmit=async event=>{event.preventDefault();const status=form.querySelector('[role=status]');try{const values=Object.fromEntries(new FormData(form));await api('/api/connections',{provider,values});form.reset();status.textContent='已保存';}catch(error){status.textContent=error.message;}};
- saveSource('monid',sources.querySelector('#monid-form'));
- saveSource('apify',sources.querySelector('#apify-form'));
- saveSource('modash',sources.querySelector('#modash-form'));
- sources.querySelectorAll('[data-test]').forEach(button=>button.onclick=async()=>{const status=sources.querySelector(`[data-for="${button.dataset.test}"]`);status.textContent='正在检查…';try{const result=await api('/api/connections/test',{provider:button.dataset.test});status.textContent=result.message||'配置完整';}catch(error){status.textContent=error.message;}});
+ api('/api/entitlements').then(d=>{
+   if(d.plan==='beta' && d.subscription==='disabled')sources.querySelector('#plan-name').textContent='Kuplo 测试版免费';
+ }).catch(()=>{});
+ const initial=api('/api/providers').then(d=>d.providers).catch(()=>null);
+ for(const [id,name,key] of vendors){
+   const item=sources.querySelector(`[data-source="${id}"]`),form=item.querySelector('form');
+   const toggle=item.querySelector('[aria-controls]'), remove=form.querySelector('[data-remove]'), status=item.querySelector('[role=status]');
+   const show=open=>{
+     form.hidden=!open;
+     toggle.setAttribute('aria-expanded',String(open));
+     toggle.textContent=open?'收起':remove.hidden?'连接':'管理';
+     if(open)form.elements[key].focus();else form.reset();
+   };
+   toggle.disabled=true;
+   initial.then(rows=>{
+     remove.hidden=!rows?.some(row=>row.name===id&&row.available);
+     if(!rows)status.textContent='暂时无法读取连接状态';
+     toggle.disabled=false;show(false);
+   });
+   toggle.onclick=()=>show(form.hidden);
+   async function update(disconnect){
+     if(disconnect&&!confirm('断开 '+name+' 并移除本机保存的密钥？'))return;
+     const value=form.elements[key].value.trim();
+     if(!disconnect&&!value){status.textContent='请粘贴密钥';return;}
+     const buttons=item.querySelectorAll('button');
+     buttons.forEach(b=>b.disabled=true);
+     try{
+       await api('/api/connections',disconnect?{provider:id,disconnect:true}:{provider:id,values:{[key]:value}});
+       remove.hidden=disconnect;show(false);
+       status.textContent=disconnect?'已断开':'已保存 · 首次查询时验证';
+     }catch(e){status.textContent=e.message;}
+     finally{buttons.forEach(b=>b.disabled=false);}
+   }
+   form.onsubmit=e=>{e.preventDefault();update(false);};
+   remove.onclick=()=>update(true);
+ }
  const section=new URLSearchParams(location.search).get('section');if(['brand','model','keys','sources'].includes(section))sections.querySelector(`[data-settings="${section}"]`).click();
  $('.wb-tools').hidden=true;$('#count').hidden=true;$('#content').hidden=true;
 }
