@@ -4,18 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>需要你处理 · Kuplo</title>
-<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png">
+<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png?v=2">
 <meta name="color-scheme" content="light dark">
 <script src="/static/boot.js?v=1"></script>
 <script src="/static/client.js?v=1"></script>
-<link rel="stylesheet" href="/static/workspace.css?v=53">
-<link rel="stylesheet" href="/static/dashboard.css?v=51">
+<link rel="stylesheet" href="/static/workspace.css?v=58">
+<link rel="stylesheet" href="/static/dashboard.css?v=59">
 <link rel="stylesheet" href="/static/refinement.css?v=23">
 </head>
 <body data-view="dashboard">
-<script src="/static/ui.js?v=60"></script>
+<script src="/static/motion.js?v=1"></script>
+<script src="/static/ui.js?v=64"></script>
 <main class="page needs-page" id="dashboard">
   <header class="page-head">
+    <img class="art handoff-art" src="/static/art/kupo/handoff.svg" alt="">
     <div>
       <h1>需要你处理</h1>
       <p id="needs-meta"><span class="duty-dot" id="duty-dot"></span><span id="duty-text">正在读取</span></p>
@@ -26,7 +28,7 @@
   <div class="connection-error" id="connection-error" role="alert" hidden></div>
 
   <section class="needs-hero" aria-live="polite">
-    <img class="art" id="hero-art" src="/static/art/handoff.webp" alt="" width="640" height="571">
+    <img class="art" id="hero-art" src="/static/art/kupo/handoff.svg" alt="" width="640" height="571">
     <div class="needs-hero-copy">
       <h2 id="hero-title">正在读取</h2>
       <p id="hero-note">助手处理不了、或者网页要求验证的事，都会放在这里</p>
@@ -35,10 +37,23 @@
   </section>
 
   <div class="needs-columns">
-    <section aria-labelledby="list-title">
-      <h2 class="section-title" id="list-title">等你决定 <span class="meta" id="list-count"></span></h2>
-      <div class="list needs-list" id="needs-list"></div>
+    <section id="decision-deck" aria-label="待处理卡片" aria-roledescription="轮播" aria-description="左右滑动触控板、横向滚动或拖动卡片，都可以循环翻页。" hidden>
+      <div id="needs-list" class="needs-list" aria-live="polite" aria-atomic="true"></div>
+      <div id="deck-nav" hidden>
+        <button id="deck-prev" title="上一张 · 也可左右滑动或拖动" aria-label="上一张"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+        <span id="list-count" aria-live="polite"></span>
+        <button id="deck-next" aria-describedby="next-preview" title="下一张 · 也可左右滑动或拖动" aria-label="下一张"><span id="next-preview"></span><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
     </section>
+    <dialog id="agent-pop" aria-labelledby="agent-label" aria-describedby="agent-target">
+      <span hidden id="agent-label">告诉助手怎么做</span>
+      <span hidden id="agent-target"></span>
+      <form>
+        <textarea id="instruction" aria-label="给助手的要求" rows="2" maxlength="2000" required placeholder="告诉助手怎么做…"></textarea>
+        <button type="submit" class="handoff-action handoff-primary" id="delegate">交给助手</button>
+        <p role="alert"></p>
+      </form>
+    </dialog>
     <aside class="log-panel" id="log-panel" data-open="true">
       <h2 class="section-title"><button type="button" class="section-toggle" id="log-toggle" aria-expanded="true" aria-controls="log-body"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>值班日志 <span class="meta" id="log-count"></span></button></h2>
       <div id="log-body">
@@ -51,6 +66,6 @@
 
 <script src="/static/task-context.js?v=30"></script>
 <script id="kuplo-handoff-actions" src="/static/handoff-actions.js?v=6"></script>
-<script src="/static/dashboard.js?v=51"></script>
+<script src="/static/dashboard.js?v=61"></script>
 </body>
 </html>

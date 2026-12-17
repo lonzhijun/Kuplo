@@ -43,12 +43,15 @@ PRODUCT, STATE = PATHS.product, PATHS.state
 sys.path.insert(0, str(AGENTCORE / "lib"))
 sys.path.insert(0, str(CONSOLE))
 
+from creatorops import research
 from creatorops import engine as discovery_engine  # noqa: E402
 from creatorops import index as discovery_index  # noqa: E402
 from creatorops import outreach as discovery_outreach  # noqa: E402
 from creatorops import config as workspace_config  # noqa: E402
 from creatorops.providers.base import creator as creator_row, parse_count  # noqa: E402
 from browser_workspace import BrowserWorkspace, public_url
+from task_routing import plan_task
+from duty_bot import DutyBot
 from agent_chat import AgentChat  # noqa: E402
 from conversation_state import BUSY
 from onboarding import Onboarding
@@ -59,6 +62,8 @@ from content import Content  # noqa: E402
 from secrets_store import Secrets  # noqa: E402
 from vault import default_vault, mask  # noqa: E402
 STATIC = CONSOLE / "static"
+DEV = os.environ.get("KUPLO_DEV") == "1"
+DEV_BOOT = uuid.uuid4().hex[:8]
 DSH = AGENTCORE / "runtime" / "node_modules" / ".bin" / "dsh"
 os.environ.setdefault("CREATOROPS_BROWSER_STATE", str(STATE / "browser"))
 BROWSER = BrowserWorkspace(PATHS.browser)
@@ -275,12 +280,13 @@ AUTOPILOT = Autopilot(STATE / 'autopilot', start_chat=_autopilot_chat, chat_stat
                       browser=BROWSER, record=record_event, stop_chat=AGENT_CHAT.stop,
                       identity_for=lambda channel,url: CONTENT.effective_identity(channel,url,AUTOPILOT.config['channels']),
                       knowledge_for=lambda: knowledge_corpus(), goal_for=lambda: CONTENT.goal().get('goal'),
-                      remember=remember_answer, direct_send=True, autostart=False)
+                      remember=remember_answer, bot=DutyBot(CONTENT, model_key), direct_send=True, autostart=False)
 CREATOR_ACTIONS = CreatorActions(STATE / 'creator-actions', index=discovery_index, autopilot=AUTOPILOT)
 ONBOARDING = Onboarding(STATE / 'onboarding', browser=BROWSER, autopilot=AUTOPILOT, chat_lookup=AGENT_CHAT.get,
                         model_ready=lambda: bool(model_key()),
                         established=lambda: bool(AGENT_CHAT.list() or workspace_config.load().get('brand') or (STATE / 'workspace.json').exists()))
 CONNECTION_FIELDS={
+    "monid": ["MONID_API_KEY"],
     "apify": ["APIFY_TOKEN"], "modash": ["MODASH_API_KEY", "MODASH_API_URL"],
     "browser": ["CREATOROPS_BROWSER"],
 }
@@ -414,9 +420,78 @@ def app_status():
     return result
 
 
+def operator_chat(bot_id):
+    ref, _, _ = AUTOPILOT.operator_context(bot_id)
+    chat = AGENT_CHAT.bot_chat(ref)
+    if not chat:
+        return {'messages': [], 'status':'idle', 'bot_ref':ref}
+    return {**chat, 'browser_handoff':chat['id'] in browser_handoff_chat_ids()}
+
+
+def route_new_task(body):
+    text = str(body.get('text') or '').strip()
+    if not text or len(text) > 50000:
+        raise ValueError('请输入消息，最多 50,000 字。')
+    with AUTOPILOT.lock:
+        channels = AUTOPILOT.config['channels']
+        plan = plan_task(text, channels)
+        targets = [{'ref':{k:c[k] for k in ('id','name','url')},
+                    'label':c.get('bot_name') or c['name']} for c in plan.targets]
+    if plan.question:
+        selection = body.get('route_selection')
+        if selection is None:
+            return {'route_question':plan.question, 'options':targets}
+        if selection == 'agent':
+            return AGENT_CHAT.send(body)
+        if (not isinstance(selection,list) or not selection or any(t not in targets for t in selection)
+                or len({t['ref']['id'] for t in selection}) != len(selection)):
+            raise ValueError('可用收件箱已变化，请重新选择')
+        targets = selection
+    elif body.get('route_selection') is not None:
+        raise ValueError('分配范围已变化，请重新提交任务')
+    if not targets:
+        return AGENT_CHAT.send(body)
+
+    def resolve(target):
+        expected = target['ref']
+        with AUTOPILOT.lock:
+            ref, name, context = AUTOPILOT.operator_context(expected['id'])
+            if (ref != expected or name != target['label']
+                    or not any(c['id']==ref['id'] and c['enabled'] for c in AUTOPILOT.config['channels'])):
+                raise ValueError('收件箱已变更或已停用')
+            return ref, name, context
+
+    if len(targets) == 1:
+        ref, name, context = resolve(targets[0])
+        return AGENT_CHAT.send(body,bot_ref=ref,title='私信 · '+name,context=context)
+    return AGENT_CHAT.send(body,title='跨平台 · '+text[:36],delegation=(targets,resolve))
+
+
+def send_operator_message(body):
+    sid = body.get('id')
+    if not sid and body.get('route_task') is True and 'bot_ref' not in body:
+        return route_new_task(body)
+    prior = AGENT_CHAT.bot_reference(sid) if sid else None
+    ref = body.get('bot_ref', prior)
+    if ref is None and prior is None:
+        return AGENT_CHAT.send(body)
+    if not isinstance(ref, dict) or (sid and prior != ref):
+        raise ValueError('Bot 与对话不匹配')
+    current, name, context = AUTOPILOT.operator_context(ref.get('id'))
+    if current != ref:
+        raise ValueError('收件箱已变更，请重新打开 Bot')
+    return AGENT_CHAT.send(body, bot_ref=current, title='私信 · ' + name, context=context)
+
+
 def agent_chat_snapshot(chat_id):
     chat = AGENT_CHAT.get(chat_id)
     reviews = []
+    for row in chat.get('delegations', []):
+        if row['status'] == 'running' and row.get('chat_id'):
+            try:
+                row['status'] = AGENT_CHAT.get(row['chat_id'])['status']
+            except ValueError:
+                row['status'] = 'error'
     if chat['status'] not in BUSY:
         for thread in BROWSER.threads():
             draft = thread.get('draft')
@@ -456,6 +531,8 @@ def verify_autopilot_send(body):
 def debug_snapshot():
     """Debug mode: duty internals, browser state and the chats behind each run."""
     data = AUTOPILOT.debug_snapshot()
+    with AGENT_CHAT.lock:
+        data['agent_usage'] = AGENT_CHAT.duty_usage.copy()
     browser = BROWSER.status()
     data['browser'] = {k: browser.get(k) for k in ('state', 'mode', 'owner', 'message', 'background', 'handoff_task', 'handoff_url')}
     ids = {j.get(k) for j in data['jobs'] for k in ('worker', 'sender', 'scanner')} | {(data.get('run') or {}).get('chat_id')}
@@ -645,7 +722,7 @@ def resume_browser_task(body):
         text = '我已交还浏览器控制。请重新读取页面，确认所需操作是否已完成，再继续原任务。'
         if host:
             text += f'请先在打开的标签页中找到 {host} 的原任务页面。'
-        return AGENT_CHAT.send({'id': chat_id, 'operation_id': operation_id, 'text': text})
+        return send_operator_message({'id': chat_id, 'operation_id': operation_id, 'text': text})
     with BROWSER.commands:
         release_browser_owner()
         return BROWSER.resume(expected=body, dispatch=dispatch)
@@ -1034,6 +1111,25 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         return json.loads(self.rfile.read(n).decode() or "{}")
 
+    def _dev_version(self):
+        """Changing value for the dev reload script: static mtime plus process id."""
+        stamp = 0
+        for path in STATIC.rglob("*"):
+            if path.is_file() and path.suffix in {".html", ".css", ".js", ".mjs"}:
+                try:
+                    stamp = max(stamp, path.stat().st_mtime_ns)
+                except OSError:
+                    pass
+        return f"{os.getpid()}:{DEV_BOOT}:{stamp}"
+
+    def _page(self, path):
+        body = path.read_bytes()
+        if DEV:
+            marker = b"</body>"
+            script = b'<script src="/static/dev-reload.js"></script>'
+            body = body.replace(marker, script + marker, 1) if marker in body else body + script
+        return self._send(200, body, "text/html; charset=utf-8")
+
     def _not_found(self, path):
         if path.startswith('/api/'):
             return self._json({'error':'not found'}, 404)
@@ -1049,9 +1145,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             # Keep the navigation shell alive. Frames and non-browser clients still
             # receive the original document, with its own scripts and lifecycle.
-            app_pages = {'/', '/overview', '/rules', '/autopilot', '/discovery',
+            app_pages = {'/', '/overview', '/rules', '/autopilot', '/bots', '/discovery',
                          '/static/web.html', '/static/index.html', '/static/rules.html',
-                         '/static/autopilot.html', '/static/discovery.html', '/static/workbench.html'}
+                         '/static/autopilot.html', '/static/bots.html', '/static/discovery.html', '/static/workbench.html'}
             if (u.path in app_pages and self.headers.get('Sec-Fetch-Dest') == 'document'
                     and 'embed' not in q):
                 return self._send(200, (STATIC / 'shell.html').read_bytes(), 'text/html; charset=utf-8')
@@ -1065,7 +1161,7 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/setup': lambda: setup_status(),
                 '/api/workspace': lambda: workspace_state(),
                 '/api/outreach/reviews': lambda: outreach_reviews(),
-                '/api/agent/chat': lambda: agent_chat_snapshot(q.get('id', [''])[0]),
+                '/api/agent/chat': lambda: operator_chat(q['bot'][0]) if 'bot' in q else agent_chat_snapshot(q.get('id', [''])[0]),
                 '/api/autopilot': lambda: AUTOPILOT.snapshot(),
                 '/api/autopilot/directory': lambda: AUTOPILOT.directory(),
                 '/api/debug': lambda: debug_snapshot(),
@@ -1087,12 +1183,19 @@ class Handler(BaseHTTPRequestHandler):
             }
             if u.path in routes:
                 return self._json(routes[u.path]())
-            html_page = {'/debug': 'debug.html', '/dossier': 'dossier.html', '/rules': 'rules.html', '/autopilot': 'autopilot.html', '/discovery': 'discovery.html'}.get(u.path)
+            if u.path == "/api/dev/version":
+                if not DEV:
+                    return self._not_found(u.path)
+                if not globals().get("_DEV_RELOAD_SEEN"):
+                    globals()["_DEV_RELOAD_SEEN"] = True
+                    print("[dev] 页面已连上自动刷新", flush=True)
+                return self._json({"version": self._dev_version()})
+            html_page = {'/debug': 'debug.html', '/dossier': 'dossier.html', '/rules': 'rules.html', '/autopilot': 'autopilot.html', '/bots': 'bots.html', '/discovery': 'discovery.html'}.get(u.path)
             if html_page:
-                return self._send(200, (STATIC / html_page).read_bytes(), 'text/html; charset=utf-8')
+                return self._page(STATIC / html_page)
             if u.path in {"/", "/overview"}:
                 page = "index.html" if u.path == "/overview" or "embed" in q else "web.html"
-                return self._send(200, (STATIC / page).read_bytes(), "text/html; charset=utf-8")
+                return self._page(STATIC / page)
             if u.path.startswith("/static/"):
                 rel = u.path[len("/static/"):]
                 f = (STATIC / rel).resolve()
@@ -1175,6 +1278,9 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/content/doc': lambda: CONTENT.write(body.get('kind', 'playbook'), body.get('name', ''), body.get('text', '')),
                 '/api/content/doc/delete': lambda: CONTENT.delete(body.get('kind', 'playbook'), body.get('name', '')),
                 '/api/content/reset': lambda: CONTENT.reset(),
+                '/api/research': lambda: research.submit(body,os.getenv('MONID_API_KEY')),
+                '/api/research/status': lambda: research.status(body.get('id')),
+                '/api/research/cancel': lambda: research.status(body.get('id'),cancel=True),
                 '/api/secrets': lambda: SECRETS.set(body),
                 '/api/secrets/delete': lambda: SECRETS.delete(body.get('name')),
                 '/api/autopilot/dispatch': lambda: AUTOPILOT.dispatch(body),
@@ -1193,7 +1299,7 @@ class Handler(BaseHTTPRequestHandler):
                 '/api/connections': lambda: save_connection(body),
                 '/api/assistant': lambda: resource_assistant(body),
                 '/api/autopilot/verify-send': lambda: verify_autopilot_send(body),
-                '/api/agent/chat': lambda: AGENT_CHAT.send(body),
+                '/api/agent/chat': lambda: send_operator_message(body),
                 '/api/agent/manage': lambda: AGENT_CHAT.manage(body),
                 '/api/agent/stop': lambda: AGENT_CHAT.stop(body.get('id')),
                 '/api/agent/answer': lambda: AGENT_CHAT.answer(body),
@@ -1253,6 +1359,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("未知连接")
                 if not all(os.environ.get(key) for key in required):
                     raise ValueError("连接配置尚未填写完整")
+                if provider == "monid":
+                    research.inspect_price(os.environ["MONID_API_KEY"],"accounts")
+                    return self._json({"ok":True,"message":"已验证账号搜索报价，未购买数据"})
                 if provider == "browser":
                     if os.environ.get("CREATOROPS_BROWSER") != "1" or not shutil.which("ego-browser"):
                         raise ValueError("请启用浏览器发现并安装 ego-browser")
@@ -1394,6 +1503,7 @@ def main():
     url = f"http://{args.host}:{srv.server_port}/"
     os.environ["CREATOROPS_CONSOLE_URL"] = url.rstrip('/')
     write_workflow_auth()
+    research.recover(os.getenv("MONID_API_KEY"))
     ready_file = os.environ.get('KUPLO_READY_FILE')
     if ready_file:
         write_json(Path(ready_file), {'pid': os.getpid(), 'url': url})

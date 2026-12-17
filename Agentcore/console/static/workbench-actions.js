@@ -44,12 +44,15 @@ document.addEventListener('click',event=>{
   event.preventDefault();event.stopImmediatePropagation();button.disabled=true;configureTemplate(Number(button.dataset.template)).catch(error=>{$('#count').textContent=error.message;}).finally(()=>button.disabled=false);
 },true);
 if(view==='library') {
-  $('.wb-heading-actions').insertAdjacentHTML('beforeend','<details class="handoff-more doc-add"><summary>添加文档</summary><div class="handoff-menu"><button class="handoff-action" id="new-doc" type="button">新建文档</button><button class="handoff-action" id="import-trigger" type="button">导入文件</button></div></details><input id="import-doc" type="file" accept=".md,.txt" hidden multiple>');
+  $('.wb-heading-actions').insertAdjacentHTML('beforeend', `
+    <button type="button" class="wb-button" id="import-trigger">导入文件</button>
+    <button type="button" class="wb-primary" id="new-doc">新建文档</button>
+    <input id="import-doc" type="file" accept=".md,.txt" hidden multiple>`);
   $('#new-doc').onclick=()=>editKnowledge();
   $('#import-trigger').onclick=()=>$('#import-doc').click();
   $('#import-doc').onchange=async event=>{
     try {for(const file of event.target.files)await api('/api/doc',{name:file.name.replace(/\.txt$/i,'.md'),content:await file.text(),kind:'knowledge'});await load();}
-    catch(error){$('#count').textContent=error.message;}
+    catch(error){$('#count').hidden=false;$('#count').textContent=error.message;}
     event.target.value='';
   };
   const edit=document.createElement('button');edit.className='wb-primary';edit.textContent='编辑文档';
@@ -128,8 +131,13 @@ if(view==='connections'){
  keys.querySelector('form').onsubmit=async event=>{event.preventDefault();const status=keys.querySelector('[role=status]');try{await api('/api/secrets',Object.fromEntries(new FormData(event.target)));event.target.reset();status.textContent='已保存';loadKeys();}catch(error){status.textContent=error.message;}};
  const sources=document.createElement('section');sources.className='wb-model-settings wb-sources';
  sources.innerHTML='<div class="wb-section-head"><h2>数据来源</h2><p>YouTube 和演示名单不用密钥。Apify 和 Modash 使用已有的连接接口，密钥只保存在本机。</p></div><form id="apify-form"><h3>Apify</h3><label><span>APIFY_TOKEN</span><input name="APIFY_TOKEN" type="password" autocomplete="off"></label><button class="wb-primary">保存 Apify</button><button type="button" class="wb-button" data-test="apify">测试配置</button><p data-for="apify" role="status"></p></form><form id="modash-form"><h3>Modash</h3><label><span>MODASH_API_KEY</span><input name="MODASH_API_KEY" type="password" autocomplete="off"></label><label><span>MODASH_API_URL</span><input name="MODASH_API_URL" autocomplete="off" placeholder="https://"></label><button class="wb-primary">保存 Modash</button><button type="button" class="wb-button" data-test="modash">测试配置</button><p data-for="modash" role="status"></p></form>';
+ sources.insertAdjacentHTML('afterbegin', '<form id="monid-form"><h3>Monid · 创作者搜索</h3><label><span>API Key</span><input name="MONID_API_KEY" type="password" autocomplete="off" required></label><button class="wb-primary">保存密钥</button><button type="button" class="wb-button" data-test="monid">测试连接</button><button type="button" class="wb-button" id="disconnect-monid">断开</button><p data-for="monid" role="status"></p></form>');
+ const monidStatus=sources.querySelector('[data-for=monid]');
+ api('/api/providers').then(d=>monidStatus.textContent=d.providers.some(p=>p.name==='monid'&&p.available)?'已配置 · 仅主动搜索时计费':'未配置').catch(()=>{});
+ sources.querySelector('#disconnect-monid').onclick=async()=>{try{await api('/api/connections',{provider:'monid',disconnect:true});monidStatus.textContent='已断开';}catch(e){monidStatus.textContent=e.message;}};
  keys.after(sources);
  const saveSource=(provider,form)=>form.onsubmit=async event=>{event.preventDefault();const status=form.querySelector('[role=status]');try{const values=Object.fromEntries(new FormData(form));await api('/api/connections',{provider,values});form.reset();status.textContent='已保存';}catch(error){status.textContent=error.message;}};
+ saveSource('monid',sources.querySelector('#monid-form'));
  saveSource('apify',sources.querySelector('#apify-form'));
  saveSource('modash',sources.querySelector('#modash-form'));
  sources.querySelectorAll('[data-test]').forEach(button=>button.onclick=async()=>{const status=sources.querySelector(`[data-for="${button.dataset.test}"]`);status.textContent='正在检查…';try{const result=await api('/api/connections/test',{provider:button.dataset.test});status.textContent=result.message||'配置完整';}catch(error){status.textContent=error.message;}});

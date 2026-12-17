@@ -103,6 +103,23 @@ class AutopilotTests(unittest.TestCase):
             time.sleep(3.1)  # first wake is 3s after the first probe
         self.fail('scan did not start')
 
+    def test_handoff_priority_is_for_display_and_survives_reload(self):
+        for name, urgent in [('alice', True), ('bob', 'false'), ('cara', False)]:
+            result = self.ap.dispatch({'channel': 'Instagram', 'recipient': name, 'url': f'https://ig/{name}',
+                                       'messages': [{'from': 'them', 'text': '今天能确定时间吗？'}]})
+            job = self.ap.jobs[result['job']]
+            job['status'] = 'thinking'
+            self.assertIn('"urgent"', self.ap.desk_prompt(job))
+            self.ap.reply({'job': job['id'], 'action': 'handoff', 'reason': '等确认',
+                           'severity': 'must' if name == 'alice' else 'review', 'urgent': urgent})
+        self.ap.config['on'] = False
+        self.ap._persist()
+        restored = Autopilot(Path(self.tmp.name), start_chat=self.chats.start, chat_status=self.chats.status,
+                             browser=self.browser, autostart=False)
+        self.assertEqual({h['recipient']: (h['tier'], h['urgent']) for h in restored.handoffs()},
+                         {'alice': ('must', True), 'bob': ('review', False), 'cara': ('review', False)})
+        self.assertFalse(self.browser.commands)
+
     def test_snapshot_noise_does_not_count_as_change(self):
         a = normalize_snapshot('alice · hi [ref=e12] · 2m ago')
         b = normalize_snapshot('alice · hi [ref=e98] · 5m ago')

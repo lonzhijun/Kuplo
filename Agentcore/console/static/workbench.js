@@ -10,7 +10,7 @@ const glyph = path => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><p
 const icons = {chev:'m9 6 6 6-6 6',arrow:'M7 17 17 7 M8 7h9v9',tool:'M14.5 6.5a4 4 0 0 0 5 5L13 18a2.1 2.1 0 0 1-3-3z M9.5 14.5 4 20 M3 3l3 3',chat:'M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z',find:'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14m5-2 6 6',doc:'M5 3h10l4 4v14H5z M9 11h6 M9 15h6',mail:'M3 5h18v14H3z M3 6l9 7 9-7',clock:'M12 8v4l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2'};
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pages = {
-  library: ['KNOWLEDGE', '知识库', '助手回答时引用的品牌资料与回复规则', '搜索文档标题或文件名'],
+  library: ['KNOWLEDGE', '知识库', '把品牌资料、产品信息和常见问题放在这里，供助手回复时参考。', '搜索文档标题或文件名'],
   templates: ['PLAYBOOKS', '任务模板', '选一个起点，把重复的工作交给助手', '搜索任务、场景或关键词'],
   records: ['ACTIVITY', '操作记录', '任务、知识与连接的每一次改动', '搜索日志事件'],
   monitor: ['MONITOR', '私信', '每次最多四段沟通同时处理，其余排队', '搜索收件人'],
@@ -60,15 +60,66 @@ function needsSendCheck(conversation){
     send && send.revision===conversation.revision && send.state!=='confirmed';
 }
 function groupOf(item) { return view === 'library' ? item.kind === 'playbook' ? '回复规则' : '知识文档' : view === 'monitor' ? jobLabel[item.state] : view === 'records' ? statusName(item.status) : item.group; }
+if (view === 'library') {
+  $('.wb-tools').insertAdjacentHTML('beforeend', `
+    <select id="library-sort" aria-label="文档排序">
+      <option value="file">按文件名</option>
+      <option value="title">按标题</option>
+      <option value="lines">行数从多到少</option>
+    </select>`);
+  $('#library-sort').onchange = render;
+}
+
+function renderLibrary(rows, query) {
+  const content = $('#content');
+  $('.wb-tools').hidden = !items.length;
+  $('#count').hidden = !items.length;
+  $('#mode').hidden = true;
+  if (!items.length) {
+    content.innerHTML = `<section class="library-welcome">
+      <img class="art" src="/static/art/kupo/library.svg" alt="" width="196" height="154">
+      <h2>先写一份常见问题</h2>
+      <p>从顾客最常问的事开始，比如营业时间、怎么预约、能不能改期。</p>
+      <div><button type="button" class="wb-primary" id="start-note">新建文档</button>
+      <button type="button" class="wb-button" id="start-import">导入文件</button></div>
+      <small>支持 Markdown 和 TXT 文件，可一次导入多份。</small>
+    </section>`;
+    $('#start-note').onclick = () => $('#new-doc').click();
+    $('#start-import').onclick = () => $('#import-trigger').click();
+    return;
+  }
+  $('#count').textContent = query ? `找到 ${rows.length} 份，共 ${items.length} 份` : `共 ${items.length} 份文档`;
+  if (!rows.length) {
+    content.innerHTML = `<div class="wb-empty"><h2>没找到匹配的文档</h2>
+      <p>换个标题或文件名试试。搜索范围不含正文。</p>
+      <button type="button" class="wb-button" id="clear-library">清除搜索</button></div>`;
+    $('#clear-library').onclick = () => { $('#search').value = ''; render(); $('#search').focus(); };
+    return;
+  }
+  const sort = $('#library-sort').value;
+  if (sort === 'title') rows.sort((a,b) => a.title.localeCompare(b.title, 'zh-CN', {numeric:true}));
+  if (sort === 'lines') rows.sort((a,b) => b.lines - a.lines);
+  const settle = window.kuploMotion?.rows(content,'[data-doc]',row => row.dataset.doc);
+  content.innerHTML = '<div class="wb-list">' + rows.map(x => `
+    <button class="wb-row" data-doc="${esc(x.name)}" data-kind="${esc(x.kind)}">
+      <span class="wb-icon">${glyph(icons.doc)}</span>
+      <span class="wb-row-copy"><b>${esc(x.title)}</b><small>${esc(x.name)}</small></span>
+      <span class="wb-row-meta">${esc(x.lines)} 行</span><span class="wb-chev">${glyph(icons.chev)}</span>
+    </button>`).join('') + '</div>';
+  settle?.();
+}
+
 function render() {
   if(view==='connections'){if(!$('#brand-form'))$('#settings').innerHTML=settingsForm();return;}
   const query = $('#search').value.trim().toLowerCase();
+  if (view === 'library') {
+    return renderLibrary(items.filter(x => [x.title,x.name].some(v => v.toLowerCase().includes(query))), query);
+  }
   const rows = items.filter(x => (filter === '全部' || groupOf(x) === filter) && [x.title,x.name,x.label,x.handle,x.note,x.reason,x.recipient,x.event,x.platform,groupOf(x)].join(' ').toLowerCase().includes(query));
-  $('#count').textContent = `${rows.length} ${view === 'library' ? '份文档' : view === 'templates' ? '个任务模板' : view === 'records' ? '条日志' : view === 'monitor' ? '个会话' : '个连接'}`;
+  $('#count').textContent = `${rows.length} ${view === 'templates' ? '个任务模板' : view === 'records' ? '条日志' : view === 'monitor' ? '个会话' : '个连接'}`;
   if(view==='monitor') { const signature=JSON.stringify([query,filter,rows]); if(signature===monitorSignature)return; monitorSignature=signature; }
-  if (!rows.length) $('#content').innerHTML = `<div class="wb-empty${view==='library'&&!items.length?' empty-art':''}">${view==='library'&&!items.length?'<img class="art" src="/static/art/library.webp" alt="" width="640" height="501">':`<span class="wb-empty-icon">${glyph(icons[view==='monitor'?'chat':view==='records'?'clock':view==='templates'?'find':'doc'])}</span>`}<h2>${view==='library' && !items.length?'添加你的第一份知识文档':view==='monitor'?'暂无待处理私信':'暂无内容'}</h2><p>${view==='library'?'新建或导入品牌资料、合作规则，也可以让右侧助手帮你整理。':view==='monitor'&&!items.length?'助手可以从原网页读取私信，把已核实的会话和回复草稿保存在这里。':view==='records'?'完成任务或修改配置后，事件会记录在这里。':'试试其他关键词，或切换到「全部」。'}</p>${browserInbox&&!items.length?'<p id="inbox-start-error" role="alert"></p>':''}</div>`;
+  if (!rows.length) $('#content').innerHTML = `<div class="wb-empty"><span class="wb-empty-icon">${glyph(icons[view==='monitor'?'chat':view==='records'?'clock':view==='templates'?'find':'doc'])}</span><h2>${view==='monitor'?'暂无待处理私信':'暂无内容'}</h2><p>${view==='monitor'&&!items.length?'助手可以从原网页读取私信，把已核实的会话和回复草稿保存在这里。':view==='records'?'完成任务或修改配置后，事件会记录在这里。':'试试其他关键词，或切换到「全部」。'}</p>${browserInbox&&!items.length?'<p id="inbox-start-error" role="alert"></p>':''}</div>`;
   else if (view === 'templates') $('#content').innerHTML = '<div class="wb-grid wb-templates">' + rows.map(x => `<button class="wb-template" data-template="${templates.indexOf(x)}"><span class="wb-card-top"><span class="wb-icon">${glyph(templateIcon(x.group))}</span><span class="wb-tag">${esc(x.group)}</span></span><h2>${esc(x.title)}</h2><p>${esc(x.note)}</p><span class="wb-card-foot">交给助手 ${glyph(icons.arrow)}</span></button>`).join('') + '</div>';
-  else if (view === 'library') $('#content').innerHTML = '<div class="wb-list">' + rows.map(x => `<button class="wb-row" data-doc="${esc(x.name)}" data-kind="${esc(x.kind)}"><span class="wb-icon">${glyph(icons.doc)}</span><span class="wb-row-copy"><b>${esc(x.title)}</b><small>${esc(x.name)}</small></span>${x.kind==='playbook'?'<span class="wb-tag">回复规则</span>':''}<span class="wb-row-meta">${esc(x.lines)} 行</span><span class="wb-chev">${glyph(icons.chev)}</span></button>`).join('') + '</div>';
   else if (view === 'records') $('#content').innerHTML = '<div class="wb-log"><div class="wb-log-head" aria-hidden="true"><span>时间</span><span>操作</span><span>对象</span><span>备注</span></div>'+rows.map(x=>`<article><time>${esc(eventTime(x.at))}</time><b>${esc(eventLabel(x.event||x.type))}</b><span>${esc(x.name||x.recipient||x.provider||'')}</span><small class="${x.error?'is-error':''}">${esc(x.error||x.note||x.detail||x.platform||'')}</small></article>`).join('')+'</div>';
   else if (view === 'monitor') $('#content').innerHTML = '<div class="wb-list wb-monitor-list">'+rows.map(x=>`<button class="wb-row wb-thread" data-state="${esc(x.state)}" data-thread="${esc(x.conversation_id)}" ${x.archive_key?`data-archive-key="${esc(x.archive_key)}"`:""}><span class="wb-avatar">${initial(x.recipient)}</span><span class="wb-row-copy"><b>@${esc(x.recipient)}</b><small>${esc(x.error||x.result?.text||'暂无消息预览')}</small></span>${x.platform?`<span class="wb-row-meta">${esc(x.platform)}</span>`:''}<span class="wb-tag" data-state="${esc(x.state)}">${esc(jobLabel[x.state] || x.state)}</span><span class="wb-chev">${glyph(icons.chev)}</span></button>`).join('')+'</div>';
   else $('#content').innerHTML = '<div class="wb-grid wb-connections">' + rows.map(x => `<article class="wb-connection"><span class="wb-card-top"><span class="wb-icon">${glyph(icons.link)}</span><span class="wb-tag" data-state="${x.available?'done':'waiting'}">${x.available?'可用':'未启用'}</span></span><h2>${esc(x.label || ({seed:'演示创作者库',youtube:'YouTube',browser:'浏览器发现',apify:'Apify',modash:'Modash'})[x.name] || x.name)}</h2><p>${esc(({browser:'连接已登录的浏览器，读取授权访问的公开资料',apify:'连接 Apify 数据来源',modash:'连接 Modash 创作者数据'})[x.name] || x.reason)}</p><small class="wb-card-foot">${esc(x.group)}</small></article>`).join('') + '</div>';

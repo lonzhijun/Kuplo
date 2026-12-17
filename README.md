@@ -9,7 +9,7 @@
 接管任意网站的收件箱，按剧本回复、跟进、推进对话，<br>
 拿不准的事停下来交给你。
 
-[![Version](https://img.shields.io/badge/version-v0.2.25-1f201d?style=flat-square)](https://kuplo.app)
+[![Version](https://img.shields.io/badge/version-v0.2.34-1f201d?style=flat-square)](https://kuplo.app)
 [![macOS](https://img.shields.io/badge/macOS-13%2B%20·%20Apple%20Silicon-1f201d?style=flat-square&logo=apple&logoColor=white)](https://github.com/lonzhijun/Kuplo/releases/latest)
 [![Engine](https://img.shields.io/badge/engine-DeepSeek%20Harness-2f5bea?style=flat-square)](THIRD-PARTY-NOTICES.md)
 [![CI](https://img.shields.io/github/actions/workflow/status/lonzhijun/Kuplo/ci.yml?style=flat-square&label=CI)](https://github.com/lonzhijun/Kuplo/actions)
@@ -128,14 +128,14 @@ flowchart LR
 
 ## 安装
 
-1. 下载 [**Kuplo-0.2.25-macOS-arm64.dmg**](https://github.com/lonzhijun/Kuplo/releases/download/v0.2.25/Kuplo-0.2.25-macOS-arm64.dmg)，把 `Kuplo.app` 拖进「应用程序」。
+1. 下载 [**Kuplo-0.2.34-macOS-arm64.dmg**](https://github.com/lonzhijun/Kuplo/releases/download/v0.2.34/Kuplo-0.2.34-macOS-arm64.dmg)，把 `Kuplo.app` 拖进「应用程序」。
 2. 双击打开，按引导连接浏览器、添加收件箱、填写品牌资料。
 3. 填入你自己的 DeepSeek API Key。
 
 不需要终端，不需要另装 Python 或 Node。应用包里自带运行时、DeepSeek Harness 和 Playwright；工作浏览器使用本机的 Chrome、Edge 或 Chromium。
 
 > [!NOTE]
-> 当前为 **v0.2.25** 公开测试版，仅提供 Apple Silicon 构建（macOS 13+），功能与接口仍会变化。
+> 当前为 **v0.2.34** 公开测试版，仅提供 Apple Silicon 构建（macOS 13+），采用临时签名，尚未经过 Apple 公证。
 
 关闭窗口后 Kuplo 继续在菜单栏值班；选择「退出 Kuplo」才会停止任务和本地服务。下次启动保留数据与值班设置，没确认的发送不会被重放，仍需你核对。
 
@@ -175,10 +175,16 @@ npm ci --prefix Agentcore/browser
 ```
 
 ```sh
-# 打包桌面应用：需要 Xcode 命令行工具和可搬移的 python-build-standalone 解释器
-python3 Agentcore/scripts/build-desktop.py --python /path/to/standalone/bin/python3 --zip
-python3 Agentcore/scripts/desktop-smoke.py Agentcore/dist/Kuplo.app
+# 日常开发：固定一个开发版应用，直接跑源码（热重载，数据在 ~/.KuploDev）
+python3 Agentcore/scripts/dev-app.py --install
+
+# 发布新版本（仅在明确要求发布时）：产物进 dist/releases/<version>/
+python3 Agentcore/scripts/release.py --version x.y.z \
+  --python /path/to/standalone/bin/python3
+python3 Agentcore/scripts/desktop-smoke.py Agentcore/dist/releases/x.y.z/Kuplo.app
 ```
+
+详见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
 ```sh
 # 测试

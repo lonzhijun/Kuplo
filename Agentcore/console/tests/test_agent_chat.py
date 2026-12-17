@@ -35,7 +35,11 @@ for line in sys.stdin:
  if m=='session/wait':
   if text=='effort':text=str(effort)
   if text=='operation-id':text=os.environ.get('CREATOROPS_AGENT_TASK_ID','missing')
-  if text=='wait':continue
+  if text=='wait' or text.endswith('pause-for-test'):continue
+  if text=='usage':
+   for n in (10,20):
+    usage=dict(inputTokens=n,cacheReadTokens=5,outputTokens=2)
+    print(json.dumps(dict(method='session.event',params=dict(sessionId=sid,event=dict(type='assistant/message',data=dict(usage=usage))))),flush=True)
   if text=='questions':
    wait_id=r['id']
    for i in range(2):print(json.dumps({'jsonrpc':'2.0','id':'ask-'+str(i),'method':'user-question/ask','params':{'sessionId':sid,'requestId':'question-'+str(i),'questions':[{'id':'choice','question':'选择方向','options':[{'label':'继续'}]}]}}),flush=True)
@@ -59,6 +63,52 @@ for line in sys.stdin:
             if data['status'] not in {'running','waiting','stopping'}:return data
             time.sleep(.02)
         self.fail('run did not settle')
+
+    def delegation(self):
+        refs = [dict(id=n,name=n,url='https://example.org/'+n) for n in ('A','B')]
+        targets = [dict(ref=r,label=r['name']) for r in refs]
+        return targets, lambda t:(t['ref'], t['label'], 'context-'+t['label'])
+
+    def test_coordinator_collects_only_current_replies_and_does_not_replay(self):
+        targets, resolve = self.delegation()
+        old = self.service.send(dict(text='old-secret'),bot_ref=targets[0]['ref'])
+        self.wait(old['id'])
+        task = self.service.send(dict(text='汇总私信'),delegation=(targets,resolve))
+        done = self.wait(task['id'])
+        a,b = done['delegations']
+        self.assertEqual(a['chat_id'],old['id'])
+        self.assertEqual([a['status'],b['status']],['done','done'])
+        report = done['messages'][-1]['text']
+        self.assertNotIn('old-secret',report)
+        for name in ('A','B'):
+            self.assertIn('context-'+name,report)
+        self.service.send(dict(id=task['id'],text='分析'))
+        answer = self.wait(task['id'])['messages'][-1]['text']
+        self.assertIn('context-B',answer)
+        self.assertEqual(len(self.service.get(b['chat_id'])['messages']),2)
+
+    def test_stop_coordinator_stops_current_and_skips_next(self):
+        task = self.service.send(dict(text='pause-for-test'),delegation=self.delegation())
+        for _ in range(100):
+            if self.service.get(task['id'])['delegations'][0].get('chat_id'):
+                break
+            time.sleep(.01)
+        self.service.stop(task['id'])
+        done = self.wait(task['id'])
+        self.assertEqual(done['status'],'stopped')
+        self.assertEqual([r['status'] for r in done['delegations']],['stopped','skipped'])
+
+    def test_coordinator_rechecks_each_inbox(self):
+        targets, resolve = self.delegation()
+        def check(t):
+            if t == targets[1]:
+                raise ValueError('已停用')
+            return resolve(t)
+        task = self.service.send(dict(text='汇总'),delegation=(targets,check))
+        done = self.wait(task['id'])
+        self.assertEqual(done['status'],'error')
+        self.assertIn('已停用',done['messages'][-1]['text'])
+        self.assertNotIn('chat_id',done['delegations'][1])
 
     def test_literal_prompt_and_durable_followup(self):
         text='你能做什么？ $(touch should-not-exist)'
@@ -141,6 +191,15 @@ for line in sys.stdin:
         self.assertEqual(len(done['messages']), 4)
         self.assertIn('Current dossier: confirmed Tuesday', done['messages'][-1]['text'])
         self.assertNotIn('continued:', done['messages'][-1]['text'])
+
+    def test_turn_usage_sums_calls_without_carrying_over_or_inflating_context(self):
+        first = self.service.send({'text':'usage'}, unattended=True, session_key='Instagram:alice')
+        done = self.wait(first['id'])
+        self.assertEqual(done['context_tokens'],25)
+        self.assertEqual(done['runs'][-1]['turn_usage'],dict(calls=2,prompt_tokens=40,completion_tokens=4,prompt_cache_hit_tokens=10))
+        second = self.service.send({'text':'next'}, unattended=True, session_key='Instagram:alice')
+        self.assertEqual(self.wait(second['id'])['runs'][-1]['turn_usage']['calls'],0)
+        self.assertEqual(self.service.duty_usage['calls'],2)
 
     def test_context_usage_pressure_rotates_only_at_next_duty_turn(self):
         first=self.service.send({'text':'first'},unattended=True,session_key='Instagram:alice')

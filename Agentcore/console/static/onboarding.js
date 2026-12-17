@@ -4,9 +4,9 @@
   const init=async()=>{
     const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const api=(path,body,timeout=15000)=>window.creatoropsClient.request(path,body,{timeout});
-    const css=document.createElement('link');css.rel='stylesheet';css.href='/static/onboarding.css?v=3';document.head.append(css);
+    const css=document.createElement('link');css.rel='stylesheet';css.href='/static/onboarding.css?v=4';document.head.append(css);
     const dialog=document.createElement('dialog');dialog.className='kuplo-setup';dialog.setAttribute('aria-labelledby','setup-title');
-    dialog.innerHTML='<header><img src="/static/art/kuplo-mark.png" alt=""><span>和 Kuplo 一起开始</span><button type="button" class="setup-close" aria-label="稍后继续">×</button></header><nav class="setup-steps" aria-label="使用引导步骤"></nav><div class="setup-body"></div><div class="setup-error" role="alert" hidden></div><footer class="setup-footer"><button type="button" class="setup-link" data-back hidden>← 上一步</button><div class="setup-footer-actions"></div></footer>';
+    dialog.innerHTML='<header><img src="/static/art/kupo/welcome.svg" alt=""><span>和库宝一起开始</span><button type="button" class="setup-close" aria-label="稍后继续">×</button></header><nav class="setup-steps" aria-label="使用引导步骤"></nav><div class="setup-body"></div><div class="setup-error" role="alert" hidden></div><footer class="setup-footer"><button type="button" class="setup-link" data-back hidden>← 上一步</button><div class="setup-footer-actions"></div></footer>';
     document.body.append(dialog);
     const $=s=>dialog.querySelector(s),body=$('.setup-body');
     let state=null,step='browser',poll=null,busy=false,chatBusy=false,connecting=false,scanSignature='',inboxDraft={},brandTimer=null,brandQueue=Promise.resolve();
@@ -54,23 +54,43 @@
         scanSignature=JSON.stringify(state.scan);
         const scan=state.scan,needsLogin=scan.state==='needs_login'&&state.browser.state==='waiting_for_user'&&(scan.channels||[]).some(ch=>state.browser.handoff_task==='inbox-setup:'+ch.id),active=['scanning','connecting'].includes(scan.state),ready=scan.state==='ready';
         const ch=inboxDraft.url?inboxDraft:(scan.channels?.[0]||{});
-        body.innerHTML=`<div class="setup-recruit"><div><h2 id="setup-title">${needsLogin?'还差一步':active?'正在为您聘请私信专员':ready?'您的私信箱已搭建好':'把收件箱交给我'}</h2><p>${needsLogin?'请在打开的网页中登录':ready?'当前已加载的会话已经整理好了。开启值班后，值班长会持续补齐新的私信。':'贴上平时使用的私信收件箱网址，我先整理页面已加载的会话；后续值班会持续补齐。'}</p></div><img src="/static/art/assistant-recruiting.png" alt="" width="144" height="120" decoding="async"></div>${scan.state!=='needs_login'&&(active||scan.state!=='idle')?`<div class="setup-status" data-ready="${ready}" data-busy="${active}" role="status"><i></i><span>${ready?`已归档 ${scan.count||0} 段会话${scan.count===0?'，当前收件箱为空':''}`:esc(scan.message||'正在为您聘请私信专员')}${active&&scan.current?` · ${esc(scan.current)}`:''}</span></div>`:''}${!active&&!ready?`<form id="setup-inbox"><div class="setup-fields"><label>收件箱网址<input name="url" type="url" required placeholder="https://…/messages/inbox" value="${esc(ch.url||'')}"></label><label>渠道名称（选填）<input name="name" placeholder="不填会根据网站自动识别" value="${esc(ch.name||'')}"></label></div><div class="setup-actions"><button class="setup-primary" type="submit">${needsLogin?'我已登录，继续':scan.state==='needs_verification'?'我已完成验证，继续':'开始搭建'}</button>${scan.state==='needs_browser'?button('连接浏览器','browser'):''}</div></form>`:''}<div class="setup-actions">${ready?button('继续搭建品牌资料','brand',true):''}${!active&&!ready?'<button type="button" class="setup-link" data-action="brand">稍后添加，先整理品牌</button>':''}</div><small>搭建完成后，你可以在私信页面开启值班。</small>`;
+        body.innerHTML=`<div class="setup-recruit"><div><h2 id="setup-title">${needsLogin?'还差一步':active?'正在为您聘请私信专员':ready?'您的私信箱已搭建好':'把收件箱交给我'}</h2><p>${needsLogin?'请在打开的网页中登录':ready?'当前已加载的会话已经整理好了。开启值班后，库宝会持续补齐新的私信。':'贴上平时使用的私信收件箱网址，我先整理页面已加载的会话；后续值班会持续补齐。'}</p></div><img src="/static/art/kupo/${needsLogin?'approval':active?'scan':ready?'done':'welcome'}.svg" alt="" width="144" height="120" decoding="async"></div>${scan.state!=='needs_login'&&(active||scan.state!=='idle')?`<div class="setup-status" data-ready="${ready}" data-busy="${active}" role="status"><i></i><span>${ready?`已归档 ${scan.count||0} 段会话${scan.count===0?'，当前收件箱为空':''}`:esc(scan.message||'正在为您聘请私信专员')}${active&&scan.current?` · ${esc(scan.current)}`:''}</span></div>`:''}${!active&&!ready?`<form id="setup-inbox"><div class="setup-fields"><label>收件箱网址<input name="url" type="url" required placeholder="https://…/messages/inbox" value="${esc(ch.url||'')}"></label><label>渠道名称（选填）<input name="name" placeholder="不填会根据网站自动识别" value="${esc(ch.name||'')}"></label></div><div class="setup-actions"><button class="setup-primary" type="submit">${needsLogin?'我已登录，继续':scan.state==='needs_verification'?'我已完成验证，继续':'开始搭建'}</button>${scan.state==='needs_browser'?button('连接浏览器','browser'):''}</div></form>`:''}<div class="setup-actions">${ready?button('继续搭建品牌资料','brand',true):''}${!active&&!ready?'<button type="button" class="setup-link" data-action="brand">稍后添加，先整理品牌</button>':''}</div><small>搭建完成后，你可以在私信页面开启值班。</small>`;
         const form=$('#setup-inbox');if(form)form.addEventListener('invalid',event=>{event.preventDefault();error('请输入完整的收件箱网址，例如 https://www.instagram.com/direct/inbox/');},true);if(form)form.onsubmit=async e=>{e.preventDefault();const url=String(new FormData(form).get('url')||'').trim();if(!/^https?:\/\//i.test(url)){error('请输入完整的收件箱网址，例如 https://www.instagram.com/direct/inbox/');return;}inboxDraft=Object.fromEntries(new FormData(form));await act(async()=>{state=await api('/api/onboarding/inbox',inboxDraft);scanSignature='';render();schedule();});};
       }else{
-        body.innerHTML=`<h2 id="setup-title">一起搭建你的品牌资料</h2><p>告诉值班长你做什么、希望怎样合作。它会把资料整理成知识库和剧本草稿，你确认后再保存。</p><div class="setup-chat" role="log" aria-live="polite"></div><form id="setup-brand-chat"><label>和值班长聊聊<textarea name="message" rows="2" placeholder="例如：我们是一家护理门店，想邀请本地创作者体验…" required></textarea></label><div class="setup-actions"><button type="submit" class="setup-primary">交给值班长整理</button></div></form><div id="setup-model" hidden><p>先接上模型服务，值班长就能帮你整理资料。</p><form id="setup-model-form"><label>DeepSeek API Key<input name="key" type="password" autocomplete="off" required placeholder="sk-…"></label><div class="setup-actions"><button type="submit" class="setup-secondary">保存并连接</button></div></form></div><div class="setup-draft" id="setup-draft" hidden></div><div class="setup-actions">${button(state.ready_to_finish?'完成引导':'查看还缺什么','finish',true)}</div><small>完成引导需要已保存的模型密钥，以及一份已登录、能读到的收件箱。缺任何一项都会留在这里，不会显示成已完成。</small>`;
+        body.innerHTML=`<h2 id="setup-title">一起搭建你的品牌资料</h2>
+          <p>告诉库宝你做什么、希望怎样合作。它会把资料整理成知识库和剧本草稿，你确认后再保存。</p>
+          <div class="setup-chat" role="log" aria-live="polite"></div>
+          <form id="setup-brand-chat" hidden><label>和库宝聊聊<textarea name="message" rows="2" placeholder="例如：我们是一家护理门店，想邀请本地创作者体验…" required></textarea></label></form>
+          <div id="setup-model" hidden><p>先接上模型服务，库宝就能帮你整理资料。</p>
+            <form id="setup-model-form"><label>DeepSeek API Key<input name="key" type="password" autocomplete="off" required placeholder="sk-…"></label></form>
+          </div>
+          <div class="setup-draft" id="setup-draft" hidden></div>
+          <small>完成引导需要已保存的模型密钥，以及一份已登录、能读到的收件箱。</small>
+          <div class="setup-actions">
+            ${button(state.ready_to_finish?'完成引导':'查看还缺什么','finish',state.ready_to_finish)}
+            <button type="submit" form="setup-model-form" class="setup-primary" hidden>保存并连接</button>
+            <button type="submit" form="setup-brand-chat" class="${state.ready_to_finish?'setup-secondary':'setup-primary'}" hidden>交给库宝整理</button>
+            <button type="submit" form="setup-save-brand" class="setup-secondary" hidden>确认保存到品牌资料与剧本</button>
+          </div>`;
         paintChat();paintDraft();
         const brandForm=$('#setup-brand-chat');
-        brandForm.addEventListener('invalid',event=>{event.preventDefault();error('先写一点品牌或合作情况，值班长才好整理');},true);
+        brandForm.addEventListener('invalid',event=>{event.preventDefault();error('先写一点品牌或合作情况，库宝才好整理');},true);
         brandForm.onsubmit=sendBrand;
         $('#setup-brand-chat textarea').value=state.brand.input||'';
         $('#setup-brand-chat textarea').oninput=e=>{state.brand.input=e.target.value;saveSoon();};
         const modelForm=$('#setup-model-form');
         modelForm.addEventListener('invalid',event=>{event.preventDefault();error('请输入模型 API Key');},true);
-        modelForm.onsubmit=async e=>{e.preventDefault();await act(async()=>{await api('/api/model',{key:e.target.elements.key.value});e.target.reset();$('#setup-model').hidden=true;$('#setup-brand-chat').hidden=false;});};
-        api('/api/setup').then(s=>{if(step!=='brand')return;$('#setup-model').hidden=s.model;$('#setup-brand-chat').hidden=!s.model;}).catch(e=>error(e.message));
+        const showModelState=connected=>{
+          if(!modelForm.isConnected)return;
+          $('#setup-model').hidden=connected;
+          brandForm.hidden=!connected;
+          $('[form="setup-model-form"]').hidden=connected;
+          $('[form="setup-brand-chat"]').hidden=!connected;
+        };
+        modelForm.onsubmit=async e=>{e.preventDefault();await act(async()=>{await api('/api/model',{key:e.target.elements.key.value});e.target.reset();showModelState(true);});};
+        api('/api/setup').then(s=>{showModelState(Boolean(s.model));}).catch(e=>error(e.message));
       }
-      // Keep step navigation in one place; contextual chat/save actions stay
-      // with their own forms. External submit buttons retain native validation.
+      // Footer submissions use native form ownership and validation.
       const actions=$('.setup-footer-actions');actions.replaceChildren();
       body.querySelectorAll(':scope > .setup-actions, #setup-inbox > .setup-actions').forEach(group=>{
         [...group.children].forEach(control=>{
@@ -92,12 +112,14 @@
     }
     function paintChat(){
       const host=$('.setup-chat');if(!host)return;
-      host.innerHTML=(state.brand.messages.length?state.brand.messages:[{role:'assistant',content:'先介绍一下你的品牌吧。你提供什么产品或服务，希望私信帮你达成什么？'}]).map(m=>`<article data-role="${m.role}">${esc(m.content)}</article>`).join('')+(chatBusy?'<article data-role="assistant" role="status">值班长正在整理…</article>':'');host.scrollTop=host.scrollHeight;
+      host.innerHTML=(state.brand.messages.length?state.brand.messages:[{role:'assistant',content:'先介绍一下你的品牌吧。你提供什么产品或服务，希望私信帮你达成什么？'}]).map(m=>`<article data-role="${m.role}">${esc(m.content)}</article>`).join('')+(chatBusy?'<article data-role="assistant" role="status">库宝正在整理…</article>':'');host.scrollTop=host.scrollHeight;
     }
     async function sendBrand(e){
       e.preventDefault();if(chatBusy)return;
       const form=e.target,text=form.elements.message.value.trim();if(!text)return;
-      chatBusy=true;form.querySelector('button').disabled=true;$('#setup-draft')?.querySelectorAll('input,textarea,button').forEach(e=>e.disabled=true);error('');
+      const submit=e.submitter || $('[form="setup-brand-chat"]');
+      const save=$('[form="setup-save-brand"]');
+      chatBusy=true;submit.disabled=save.disabled=true;$('#setup-draft')?.querySelectorAll('input,textarea,button').forEach(e=>e.disabled=true);error('');
       const messages=state.brand.messages;
       if(messages.at(-1)?.role!=='user'||messages.at(-1)?.content!==text)messages.push({role:'user',content:text});
       paintChat();
@@ -107,13 +129,18 @@
         if(!draft||typeof draft.message!=='string')throw Error('这次整理没有完成，请重试');
         state.brand.messages.push({role:'assistant',content:draft.message});state.brand.draft=draft;state.brand.status='draft';
         state.brand.input='';await persistBrand();form.reset();paintDraft();
-      }catch(e){error(e.message);}finally{chatBusy=false;form.querySelector('button').disabled=false;$('#setup-draft')?.querySelectorAll('input,textarea,button').forEach(e=>e.disabled=false);paintChat();}
+      }catch(e){error(e.message);}finally{chatBusy=false;submit.disabled=save.disabled=false;$('#setup-draft')?.querySelectorAll('input,textarea,button').forEach(e=>e.disabled=false);paintChat();}
     }
     function paintDraft(){
-      const host=$('#setup-draft'),draft=state.brand.draft;if(!host)return;host.hidden=!draft||!(draft.document||draft.config||draft.playbook);if(host.hidden)return;
+      const host=$('#setup-draft'),draft=state.brand.draft;if(!host)return;
+      const save=$('[form="setup-save-brand"]');
+      save.hidden=true;
+      host.hidden=!draft||!(draft.document||draft.config||draft.playbook);if(host.hidden)return;
       const cfg=draft.config||{},p=draft.playbook||{};
       const field=(name,label,value,multi=false,wide=false)=>`<label class="${wide?'setup-wide':''}">${label}${multi?`<textarea name="${name}">${esc(Array.isArray(value)?value.join('\n'):value||'')}</textarea>`:`<input name="${name}" value="${esc(value||'')}">`}</label>`;
-      host.innerHTML=`<details><summary>预览并编辑资料草稿</summary><form id="setup-save-brand"><div class="setup-fields">${draft.config?field('brand','品牌名称',cfg.brand)+field('city','所在城市',cfg.city)+field('offer','合作权益',cfg.offer,true)+field('target_audience','目标人群',cfg.target_audience,true):''}${draft.playbook?field('goal','私信目标',p.goal,true,true)+field('stages','推进阶段（每行一个）',p.stages,true,true)+field('done','怎样算达成',p.done,true,true)+field('handoff','这些情况交给我（每行一个）',p.handoff,true,true):''}${draft.document?field('document','品牌知识资料',draft.document.content,true,true):''}</div><div class="setup-actions"><button class="setup-secondary" type="submit">确认保存到品牌资料与剧本</button><span id="setup-saved" role="status"></span></div></form></details>`;
+      host.innerHTML=`<details><summary>预览并编辑资料草稿</summary><form id="setup-save-brand"><div class="setup-fields">${draft.config?field('brand','品牌名称',cfg.brand)+field('city','所在城市',cfg.city)+field('offer','合作权益',cfg.offer,true)+field('target_audience','目标人群',cfg.target_audience,true):''}${draft.playbook?field('goal','私信目标',p.goal,true,true)+field('stages','推进阶段（每行一个）',p.stages,true,true)+field('done','怎样算达成',p.done,true,true)+field('handoff','这些情况交给我（每行一个）',p.handoff,true,true):''}${draft.document?field('document','品牌知识资料',draft.document.content,true,true):''}</div><span id="setup-saved" role="status"></span></form></details>`;
+      const details=host.querySelector('details');
+      details.ontoggle=()=>{if(details.isConnected)save.hidden=!details.open;};
       const draftForm=$('#setup-save-brand');
       const capture=()=>{
         const f=new FormData(draftForm);

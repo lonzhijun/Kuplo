@@ -4,43 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>创作者 · Kuplo</title>
-<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png">
+<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png?v=2">
 <meta name="color-scheme" content="light dark">
 <script src="/static/boot.js?v=1"></script>
 <script src="/static/client.js?v=1"></script>
-<link rel="stylesheet" href="/static/workspace.css?v=53">
-<link rel="stylesheet" href="/static/discovery.css?v=50">
+<link rel="stylesheet" href="/static/workspace.css?v=58">
+<link rel="stylesheet" href="/static/discovery.css?v=53">
 <link rel="stylesheet" href="/static/refinement.css?v=23">
 </head>
 <body data-view="discovery">
-<script src="/static/ui.js?v=60"></script>
+<script src="/static/motion.js?v=1"></script>
+<script src="/static/ui.js?v=64"></script>
 <div class="page disc">
 
-<header class="page-head disc-head">
-  <div><h1>创作者</h1><div class="stats page-sub" id="stats" aria-live="polite"></div></div>
-</header>
-
-<section class="search-panel" aria-labelledby="search-title">
-  <h2 id="search-title" class="sr-only">寻找下一位合作伙伴</h2>
-  <div class="searchbox">
-    <textarea id="brief" aria-labelledby="search-title" rows="3" placeholder="描述你想找的创作者：平台、地区、内容领域、粉丝范围…"></textarea>
-    <div class="searchbox-bar">
-      <details class="source-details">
-        <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>搜索来源</span></summary>
-        <div class="providers" id="providers"></div>
-      </details>
-      <span class="searchbox-hint">Enter 搜索 · Shift+Enter 换行</span>
-      <button id="go" class="primary" type="button"><span class="go-label">搜索创作者</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+<div class="find-home">
+  <header class="finder-intro">
+    <img class="art" src="/static/art/kupo/creators.svg" width="142" height="126" alt="">
+    <div><h1 id="search-title">想找什么样的创作者？</h1>
+      <p>告诉我地区、内容方向和粉丝量。我会整理候选名单，先不联系对方。</p>
     </div>
-  </div>
-  <div class="brief-examples" aria-label="搜索示例">
-    <button type="button" data-example="找 10 位墨尔本护肤博主，1–10 万粉，有公开邮箱">墨尔本护肤博主</button>
-    <button type="button" data-example="找悉尼的生活方式创作者，优先 Instagram">悉尼生活方式</button>
-    <button type="button" data-example="找擅长测评数码产品的 YouTube 创作者">YouTube 数码测评</button>
-  </div>
+  </header>
+  <form class="simple-finder" id="simple-finder">
+    <textarea id="brief" rows="2" aria-labelledby="search-title" placeholder="比如，帮我找几个在墨尔本拍探店视频的博主"></textarea>
+    <button id="go" class="primary" type="submit">找人</button>
+  </form>
   <div class="note" id="note" role="status"></div>
-</section>
+  <div class="find-links">
+    <button id="open-list" aria-controls="directory" aria-expanded="false">我的名单</button>
+    <button id="open-tools" aria-controls="advanced" aria-expanded="false">高级搜索</button>
+  </div>
+  <section class="brief-examples" aria-label="找人示例">
+    <h2>选一个示例，填入后可编辑</h2>
+    <button type="button"><img src="/static/logos/instagram.svg" alt="">找 10 位墨尔本的 Instagram 咖啡博主</button>
+    <button type="button"><img src="/static/logos/tiktok.svg" alt="">找粉丝过万的伦敦 TikTok 穿搭博主</button>
+    <button type="button"><img src="/static/logos/xiaohongshu.svg" alt="">找近一个月发过上海攻略的小红书博主</button>
+  </section>
+</div>
+<section id="advanced" hidden>
+<nav class="finder-tabs" aria-label="发现方式">
 
+  <button aria-pressed="false" data-find="viral">找潜力创作者</button>
+  <button aria-pressed="false" data-find="accounts">TikTok 找人</button>
+  <button aria-pressed="false" data-find="instagram">查 Instagram 主页</button>
+</nav>
+<section id="research" hidden>
+  <form id="finder">
+    <div class="finder-line"><strong id="network">TikTok</strong>
+      <input name="query" required maxlength="100" aria-label="关键词或用户名" placeholder="搜索内容关键词，例如 pottery">
+      <button class="primary" id="find-submit">开始查找</button>
+      <button type="button" id="find-stop" hidden>取消</button>
+    </div>
+    <div class="finder-fields">
+      <label>地区<input name="location" maxlength="64" placeholder="不限"></label>
+      <label>粉丝下限<input name="min_followers" type="number" min="0" placeholder="不限"></label>
+      <label>粉丝上限<input name="max_followers" type="number" min="0" placeholder="不限"></label>
+      <label id="view-floor">最低播放<input name="min_views" type="number" min="0" placeholder="不限"></label>
+      <label>预算 USD<input name="budget" required type="number" min="0.000001" max="100" step="any" value="0.10"></label>
+    </div>
+    <div class="finder-caption"><span id="find-help"></span><button type="button" id="find-settings">配置 Monid ↗</button></div>
+  </form>
+  <div id="find-progress" role="status"></div>
+  <div id="find-results"></div>
+</section>
+</section>
+<section id="directory" hidden>
+<div class="stats page-sub" id="stats" aria-live="polite"></div>
 <section class="toolbar" aria-label="筛选">
   <div class="chips seg" role="group" aria-label="名单筛选">
     <button type="button" class="chip on" data-filter="all" aria-pressed="true">全部</button>
@@ -85,7 +113,7 @@
       </table>
     </div>
     <div class="empty empty-art" id="empty" hidden>
-      <img class="art" src="/static/art/creators.webp" alt="" width="640" height="541">
+      <img class="art" src="/static/art/kupo/creators.svg" alt="" width="640" height="541">
       <div class="empty-title">还没有发现任何人</div>
       <p id="empty-hint">用上面的搜索框找创作者，或在“更多名单操作”中添加主页、导入 CSV。</p>
       <button type="button" id="clear-filters" class="ghost btn-sm" hidden>清除筛选</button>
@@ -105,6 +133,7 @@
     <div id="detail-body"></div>
   </dialog>
 </main>
+</section>
 
 </div>
 
@@ -169,11 +198,11 @@
   </div>
 </dialog>
 <dialog id="creator-contact-dialog" class="creator-contact-dialog" aria-labelledby="creator-contact-title">
-<form id="creator-contact-form"><header><div><h2 id="creator-contact-title">联系创作者</h2><p>确认联系人和对应收件箱，值班长会按剧本准备开场白。</p></div><button type="button" class="close-btn" id="creator-contact-close" aria-label="关闭">×</button></header><div class="creator-contact-body"><div id="creator-contact-list"></div><label class="field">补充要求（可选）<textarea id="creator-contact-note" rows="2" placeholder="例如：语气轻松一点，介绍本次合作"></textarea></label></div><footer><span id="creator-contact-status" role="status"></span><button class="primary btn-sm" id="creator-contact-confirm" type="submit">确认联系</button></footer></form></dialog>
+<form id="creator-contact-form"><header><div><h2 id="creator-contact-title">联系创作者</h2><p>确认联系人和对应收件箱，库宝会按剧本准备开场白。</p></div><button type="button" class="close-btn" id="creator-contact-close" aria-label="关闭">×</button></header><div class="creator-contact-body"><div id="creator-contact-list"></div><label class="field">补充要求（可选）<textarea id="creator-contact-note" rows="2" placeholder="例如：语气轻松一点，介绍本次合作"></textarea></label></div><footer><span id="creator-contact-status" role="status"></span><button class="primary btn-sm" id="creator-contact-confirm" type="submit">确认联系</button></footer></form></dialog>
 <dialog id="add-profile-dialog" class="creator-contact-dialog" aria-label="添加创作者主页"><form id="add-profile-form"><header><h2>添加创作者主页</h2></header><div class="creator-contact-body"><p>保存已知主页后可选择匹配的收件箱联系；粉丝数和领域仍待核实。</p><label class="field">个人主页网址<input name="url" type="url" required placeholder="https://www.instagram.com/账号/"></label><label class="field">账号名称（抖音和小红书必填）<input name="handle"></label><p role="alert"></p></div><footer><button type="button" class="ghost" id="cancel-profile">取消</button><button type="submit" class="primary">保存主页</button></footer></form></dialog>
 <script src="/static/task-context.js"></script>
 <script src="/static/browser-ui.js"></script>
-<script src="/static/discovery.js?v=21"></script>
+<script src="/static/discovery.js?v=24"></script>
 <script src="/static/creator-controls.js?v=1"></script>
 </body>
 </html>

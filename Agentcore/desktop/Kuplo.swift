@@ -1,6 +1,17 @@
 import AppKit
 import WebKit
 
+final class WorkspaceWebView: WKWebView {
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        // Keep editing and selection commands, even in an embedded workspace.
+        for item in menu.items where item.tag == WebMenuItemTagOpenFrameInNewWindow {
+            menu.removeItem(item)
+        }
+        if menu.items.allSatisfy({ $0.isSeparatorItem || $0.isHidden }) { menu.removeAllItems() }
+    }
+}
+
 // Draw navigation glyphs independently of AppKit's toolbar button cell. This
 // keeps them visible without opting into the system's shared glass background.
 final class NavigationButton: NSButton {
@@ -63,11 +74,41 @@ final class WindowDragStrip: NSView {
     }
 }
 
+// DOM wheel events lose AppKit's finger and momentum phases. Forward only
+// boundaries to the current workspace, leaving the original event untouched.
+final class WorkspaceWindow: NSWindow {
+    weak var workspace: WKWebView?
+    private var phased = false
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel {
+            if event.phase.contains(.began) {
+                phased = true
+                signalScroll("begin")
+            } else if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+                signalScroll("end")
+            } else if phased && event.phase.isEmpty && event.momentumPhase.isEmpty &&
+                        (event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0) {
+                phased = false
+                signalScroll("discrete")
+            }
+        }
+        super.sendEvent(event)
+    }
+
+    private func signalScroll(_ phase: String) {
+        workspace?.evaluateJavaScript("""
+            (document.querySelector('iframe.app-frame:not([inert])')?.contentWindow || window)
+              .dispatchEvent(new CustomEvent('kuplo:scroll-phase', {detail:'\(phase)'}))
+            """)
+    }
+}
+
 // The existing interface runs unchanged. This host owns the local service,
 // native window, external links, and application lifetime.
 @main
 final class Kuplo: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSToolbarDelegate, WKScriptMessageHandler {
-    private var window: NSWindow!
+    private var window: WorkspaceWindow!
     private var web: WKWebView!
     private let dragStrip = WindowDragStrip()
     private var status: NSStatusItem!
@@ -88,7 +129,12 @@ final class Kuplo: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     private var browserStateTimer: Timer?
     private var browserStateRefreshing = false
     private let token = UUID().uuidString + UUID().uuidString
-    private let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KUPLO_HOME"] ?? NSHomeDirectory() + "/.Kuplo", isDirectory: true)
+    private let isDev = (Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev")
+    private let appName = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? "Kuplo"
+    private let home: URL = {
+        let suffix = (Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev") ? "/.KuploDev" : "/.Kuplo"
+        return URL(fileURLWithPath: ProcessInfo.processInfo.environment["KUPLO_HOME"] ?? NSHomeDirectory() + suffix, isDirectory: true)
+    }()
 
     static func main() {
         let app = NSApplication.shared
@@ -109,13 +155,14 @@ final class Kuplo: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         configuration.userContentController.addUserScript(WKUserScript(
             source: "if (window.top === window) document.documentElement.classList.add('kuplo-desktop');",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        web = WKWebView(frame: .zero, configuration: configuration)
+        web = WorkspaceWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = self
         web.uiDelegate = self
         // Iframe loads are not app navigation; the toolbar uses committed views.
         web.allowsBackForwardNavigationGestures = false
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Kuplo"
+        window = WorkspaceWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.workspace = web
+        window.title = appName
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -437,10 +484,10 @@ final class Kuplo: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         viewItem.submenu = viewMenu; menu.addItem(viewItem)
         NSApp.mainMenu = menu
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName: "bubble.left.and.bubble.right", accessibilityDescription: "Kuplo")
+        status.button?.image = NSImage(systemSymbolName: "bubble.left.and.bubble.right", accessibilityDescription: appName)
         let tray = NSMenu()
-        tray.addItem(withTitle: "显示 Kuplo", action: #selector(showWindow), keyEquivalent: "")
-        tray.addItem(withTitle: "退出 Kuplo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        tray.addItem(withTitle: "显示 \(appName)", action: #selector(showWindow), keyEquivalent: "")
+        tray.addItem(withTitle: "退出 \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         status.menu = tray
     }
 
@@ -473,6 +520,7 @@ final class Kuplo: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
             env["KUPLO_HOME"] = home.path
             env["KUPLO_NODE"] = resources.appendingPathComponent("bin/node").path
             env["KUPLO_DESKTOP"] = "1"
+            env["KUPLO_DEV"] = isDev ? "1" : "0"
             env["KUPLO_READY_FILE"] = home.appendingPathComponent("service.json").path
             env["CONSOLE_PASSWORD"] = token
             env["PYTHONUNBUFFERED"] = "1"
@@ -530,12 +578,16 @@ final class Kuplo: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         } else { completionHandler(.performDefaultHandling, nil) }
     }
 
+    private func isWorkspaceURL(_ url: URL) -> Bool {
+        url.scheme == "http" && url.host == "127.0.0.1" && url.port == origin?.port
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
         if navigationAction.shouldPerformDownload, navigationAction.sourceFrame.securityOrigin.host == "127.0.0.1", navigationAction.sourceFrame.securityOrigin.port == origin?.port {
             decisionHandler(.download); return
         }
-        if url.scheme == "about" || (url.host == "127.0.0.1" && url.port == origin?.port && url.scheme == "http") {
+        if url.scheme == "about" || isWorkspaceURL(url) {
             decisionHandler(.allow)
         } else {
             decisionHandler(.cancel)
@@ -543,7 +595,7 @@ final class Kuplo: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         }
     }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = navigationAction.request.url, ["https", "http"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
+        if let url = navigationAction.request.url, !isWorkspaceURL(url), ["https", "http"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
         return nil
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }

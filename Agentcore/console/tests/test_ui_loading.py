@@ -54,7 +54,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 (async () => {
   if (mode === 'duplicate') {
     await flush();
-    assert.match(element('#lead').innerHTML, /值班长下班了/);
+    assert.match(element('#lead').innerHTML, /库宝下班了/);
   } else if(mode==='primary'){
     await flush();
     const click=async()=>{await element('#ap-toggle').onclick();await flush();};
@@ -90,7 +90,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
     await flush();
     assert.equal(element('#lead').innerHTML, '', 'Fixture must fail the first render');
     intervals[0](); await flush();
-    assert.match(element('#lead').innerHTML, /值班长下班了/, 'Same snapshot must retry after a failed render');
+    assert.match(element('#lead').innerHTML, /库宝下班了/, 'Same snapshot must retry after a failed render');
   }
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''

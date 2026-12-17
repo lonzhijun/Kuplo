@@ -10,6 +10,8 @@
 /* ---------- Top line ---------- */
 .web-topline { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 16px;    background: var(--bg); }
 .web-topline h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;  font-weight: 500; }
+body:not(.has-conversation) .web-topline { background: transparent;position:static }
+body:not(.has-conversation) .web-topline:not(:has(button:not([hidden]),.run-state:not([hidden]))) {display:none}
 body:not(.has-conversation) .web-topline h1 { visibility: hidden; }
 .topline-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .run-state { display: inline-flex; align-items: center;  height: 26px;  border-radius: var(--r-control);    font-weight: 500; }
@@ -20,8 +22,7 @@ body:not(.has-conversation) .web-topline h1 { visibility: hidden; }
 .computer-toggle:hover, .computer-toggle[aria-expanded=true] { background: var(--fill-hover); color: var(--text); }
 .computer-open .computer-toggle { display: none; }
 
-/* ---------- Home ----------
-   No greeting. The date, what the duty desk is doing, and one plain promise. */
+/* ---------- Home ---------- */
 .home-hero { width: 100%; max-width: var(--content); margin: 20vh auto 0; }
 .home-meta { display: flex; align-items: center;    color: var(--text-3); }
 #duty-line { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-family: var(--sans); font-size: 13px; transition: color .15s var(--ease); }
@@ -35,12 +36,42 @@ body:not(.has-conversation) .web-topline h1 { visibility: hidden; }
 .block-head a { display: inline-flex; align-items: center; height: 28px; padding: 0 8px; margin-right: -8px; border-radius: var(--r-item); color: var(--text-3); font-size: 13px; transition: background-color .15s var(--ease), color .15s var(--ease); }
 .block-head a:hover { background: var(--fill-hover); color: var(--text); }
 
-/* Suggestions are words, not tiles. */
-.templates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));  border-bottom: 1px solid var(--line); }
-.template { display: grid; gap: 0;  align-content: center;  border-top: 1px solid var(--line); text-align: left; transition: background-color .15s var(--ease); }
-.template:hover { background: var(--fill); }
-.template strong {    color: var(--text); }
-.template > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3);   }
+/* New task */
+.home-hero, .home-more, body:not(.has-conversation) .composer-dock {
+  --task-blue:light-dark(#2757ac,#a6c5ff);
+}
+.chat-main .home-hero {grid-template-columns:minmax(0,1fr) 156px;margin-top:clamp(30px,8vh,90px)}
+.home-hero .home-mark,.home-hero .home-mark img {width:156px;height:134px}
+.home-hero .home-mark {animation-fill-mode:backwards}
+.home-hero .greeting {font-size:clamp(27px,3vw,36px);text-wrap:pretty}
+.home-hero .home-lead {color:var(--text-2);margin-top:6px}
+.home-hero .home-meta {margin-bottom:6px}
+body:not(.has-conversation) .composer:focus-within {box-shadow:0 0 0 1px var(--task-blue),0 8px 28px #214c9214}
+body:not(.has-conversation) .composer textarea:not(:placeholder-shown) ~ .composer-bar #chat-send {background:var(--task-blue);color:var(--surface)}
+.home-more .block-head a {color:var(--task-blue)}
+.templates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.templates .template {
+  display:grid;grid-template-columns:40px minmax(0,1fr) 16px;align-content:center;
+  gap:1px 12px;border-top:1px solid var(--line);padding:12px 6px;text-align:left;
+}
+.templates .template strong {font:550 16px/25px var(--sans);color:var(--text)}
+.templates .template > span {grid-column:2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2)}
+.templates .template svg {
+  grid-row:1/3;align-self:center;width:40px;height:40px;padding:10px;border-radius:13px;
+  color:var(--task-blue);background:color-mix(in srgb,currentColor 9%,var(--surface));stroke-width:1.8;
+}
+.template:nth-child(2) svg {color:var(--amber)}
+.template:nth-child(3) svg {color:var(--green)}
+.template:nth-child(4) svg {color:light-dark(#8456a7,#d6b2ff)}
+.templates .template::after {content:"↖";grid-area:1/3/3/4;align-self:center;font-size:17px;color:var(--text-3)}
+.templates .template:is(:hover,:focus-visible) {background:var(--fill-hover)}
+.templates .template:is(:hover,:focus-visible) :is(strong,svg) {color:var(--task-blue)}
+@media(max-width:740px) {
+  .chat-main .home-hero {grid-template-columns:minmax(0,1fr) 84px;gap:10px;margin-top:24px}
+  .home-hero .home-mark,.home-hero .home-mark img {width:84px;height:84px}
+  .home-hero .greeting {font-size:24px;line-height:1.4}
+  .home-hero .home-lead {display:none}
+}
 
 /* ---------- Composer ---------- */
 .composer-dock { width: 100%; max-width: var(--content); margin: 0 auto; }
@@ -157,3 +188,14 @@ body:not(.has-conversation) .web-topline h1 { visibility: hidden; }
 .msg, .msg-user p, .msg-body { min-width: 0; overflow-wrap: anywhere; }
 .chat-messages > *, .chat-request { min-width: 0; }
 .msg-user { overflow-wrap: anywhere; }
+
+#task-route { width:min(460px, calc(100vw - 32px)); }
+#task-route footer { justify-content:space-between; gap:12px; flex-wrap:wrap; }
+#route-options { display:grid; gap:6px; margin-block:14px; max-height:42vh; overflow:auto; }
+#route-options label { display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; background:var(--surface-2); cursor:pointer; overflow-wrap:anywhere; }
+#route-options input { flex:none; width:16px; height:16px; }
+#route-options small { display:block; margin-top:2px; color:var(--text-2); }
+#route-hint { font-size:13px; color:var(--text-2); }
+#task-bots { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; font-size:13px; color:var(--text-2); }
+#task-bots a,#task-bots span { padding:7px 12px; border-radius:10px; background:var(--surface-2); overflow-wrap:anywhere; }
+#task-bots a:hover { color:var(--text); text-decoration:underline; }

@@ -15,8 +15,8 @@ const client=fs.readFileSync(require('node:path').join(require('node:path').dirn
 const badges=[{hidden:true,textContent:''},{hidden:true,textContent:''}];
 const host=new EventTarget(), requests=[];
 host.parent=host;
-const doc=Object.assign(new EventTarget(),{hidden:false});
-const dm={dataset:{},querySelector:()=>({})};
+const doc=Object.assign(new EventTarget(),{hidden:false,createElement:()=>({})});
+const dm={dataset:{},append(tag){this.tag=tag;}};
 const contextRoot={window:host,document:doc,Event,AbortController,queueMicrotask,
   rail:{querySelector:s=>s==='#rail-needs-count'?badges[0]:dm},peek:{querySelector:()=>badges[1]},
   routes:{monitor:'/autopilot'},paintArchives(){},
@@ -55,6 +55,7 @@ vm.runInNewContext(fs.readFileSync(process.argv[2],'utf8'),context);
   reply(requests.shift(),0);await flush();
   for(const b of badges){assert.equal(b.hidden,true);assert.equal(b.textContent,'');}
   assert.equal(dm.dataset.duty,'off','One status response must update both duty and badge');
+  assert.equal(dm.tag.textContent,'已关闭');
   failed=true;
   await assert.rejects(child.creatoropsHandoff.decide('test','ignore'));
   assert.equal(requests.length,0,'A rejected decision must not change the count');

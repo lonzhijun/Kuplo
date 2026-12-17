@@ -8,9 +8,9 @@
     const tool=[...(data.tools||[])].reverse().find(t=>t.status==='running');
     let label='正在理一理思路',estimate='';
     if(data.browser_handoff)label='网页需要你验证一下';
-    else if(data.status==='waiting')label='等你拿个主意';
-    else if(data.status==='stopping')label='正在收好手头的事';
-    else if(!active)label=data.status==='error'?'这轮遇到一点问题':data.status==='stopped'?'这轮先停在这里':'任务完成';
+    else if(data.status==='waiting')label=data.pending?.method==='approval/request'?'等你确认操作权限':'等你回复后继续';
+    else if(data.status==='stopping')label='正在停止本轮任务';
+    else if(!active)label=data.status==='error'?'本轮未完成':data.status==='stopped'?'已停止':'任务完成';
     else if(tool)label=({read:'翻一翻资料',web_search:'去找找线索',web_fetch:'读一读网页',write:'把资料整理好',edit:'打磨一下内容',bash:'正在动手处理',exec_command:'正在动手处理',browser:'看看网页上的情况'})[tool.name]||'正在动手处理';
     else{
       const phrases=['正在理一理思路','让我琢磨一下','把线索串起来'];

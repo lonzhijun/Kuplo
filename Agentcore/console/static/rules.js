@@ -6,13 +6,17 @@
   const notify = t => window.creatoropsNotify ? window.creatoropsNotify(t) : alert(t);
   const flash = (el, text) => { el.textContent = text; setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, 2500); };
   const rich = text => window.creatoropsRichText ? window.creatoropsRichText(text) : `<pre>${esc(text)}</pre>`;
-  let data = null, identityScope='shared', profileKey='', profiles={}, sharedIdentity={}, channelOptions=[];
+  let identityScope='shared', profileKey='', profiles={}, sharedIdentity={}, channelOptions=[];
   const identityKeys=['identity','signature','name','address','language'];
 
   /* Tabs */
   const show = tab => {
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
-    document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== tab);
+    document.querySelectorAll('[data-panel]').forEach(p => {
+      const entering = p.hidden && p.dataset.panel === tab;
+      p.hidden = p.dataset.panel !== tab;
+      if (entering) window.kuploMotion?.arrive(p);
+    });
     history.replaceState(null, '', '#' + tab);
     window.creatoropsHostShell?.syncURL(location.href, window);
   };
@@ -23,11 +27,44 @@
   const listItem = (value = '') => `<li><input value="${esc(value)}"><button type="button" class="btn-icon" data-up aria-label="上移"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5 M6 11l6-6 6 6"/></svg></button><button type="button" class="btn-icon" data-del aria-label="删除"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6 6 18"/></svg></button></li>`;
   const fillList = (id, items) => { $('#' + id).innerHTML = (items.length ? items : ['']).map(listItem).join(''); };
   const readList = id => [...document.querySelectorAll(`#${id} input`)].map(i => i.value.trim()).filter(Boolean);
-  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { $('#' + b.dataset.add).insertAdjacentHTML('beforeend', listItem()); $('#' + b.dataset.add).lastElementChild.querySelector('input').focus(); });
+  const form = $('#goal-form');
+  const goalValues = () => ({
+    goal: form.goal.value, done: form.done.value,
+    stages: readList('stages'), handoff: readList('handoff')
+  });
+  let savedGoal;
+  function updateGoal() {
+    const values = goalValues();
+    const dirty = savedGoal && savedGoal !== JSON.stringify(values);
+    $('#goal-summary').textContent = (dirty ? '尚未保存 · ' : '') +
+      `${values.stages.length} 个阶段 · ${values.handoff.length} 条交接规则`;
+    $('#goal-summary').classList.toggle('dirty', Boolean(dirty));
+    $('#goal-saved').textContent = '';
+  }
+  function labelRows(list) {
+    const stages = list.id === 'stages';
+    list.querySelectorAll('input').forEach((input, index) => {
+      input.setAttribute('aria-label', (stages ? '推进阶段 ' : '交接情况 ') + (index + 1));
+      input.placeholder = stages ? (['例如，确认合作意向','例如，商量到店时间','例如，确认预约信息'][index] || '下一步做什么？') : '例如，对方提出额外的拍摄费用';
+    });
+  }
+  form.addEventListener('input', updateGoal);
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+    const list = $('#' + b.dataset.add);
+    list.insertAdjacentHTML('beforeend', listItem());
+    labelRows(list);
+    list.lastElementChild.querySelector('input').focus();
+    window.kuploMotion?.arrive(list.lastElementChild);
+  });
   document.querySelectorAll('.list-edit').forEach(list => list.onclick = e => {
-    const li = e.target.closest('li'); if (!li) return;
+    const li = e.target.closest('li');
+    if (!li || !e.target.closest('button')) return;
+    const settle = window.kuploMotion?.rows(list, 'li');
     if (e.target.closest('[data-del]')) li.remove();
-    if (e.target.closest('[data-up]') && li.previousElementSibling) li.parentNode.insertBefore(li, li.previousElementSibling);
+    if (e.target.closest('[data-up]') && li.previousElementSibling) list.insertBefore(li, li.previousElementSibling);
+    labelRows(list);
+    updateGoal();
+    settle?.();
   });
 
   /* Choice controls (seg + cards) bound to style fields */
@@ -64,26 +101,50 @@
   api('/api/autopilot').then(d=>{channelOptions=d.config?.channels||[];paintPlatforms();}).catch(()=>{});
 
   function render(d) {
-    data = d;
     const g = d.goal, f = $('#goal-form');
     f.goal.value = g.goal; f.done.value = g.done; fillList('stages', g.stages); fillList('handoff', g.handoff);
+    labelRows($('#stages')); labelRows($('#handoff'));
+    savedGoal = JSON.stringify(goalValues());
+    updateGoal();
     const s = d.style, sf = $('#style-form');
     for (const k of ['identity', 'name', 'address', 'emoji_set', 'notes', 'max_sentences']) sf[k].value = s[k] ?? '';
     sf.avoid.value = (s.avoid || []).join('\n'); sf.split.checked = !!s.split;
     for (const k of ['signature', 'language', 'tone', 'length', 'emoji', 'ai_question']) setChoice(k, s[k]);
     sharedIdentity=Object.fromEntries(identityKeys.map(k=>[k,s[k]]));profiles=structuredClone(s.platform_profiles||{});identityScope=s.identity_scope||'shared';profileKey='';paintPlatforms();paintIdentity();
+    renderScenes(d);
+    loadDoc('02-turing.md', '#style-preview'); loadDoc('00-autopilot.md', '#manual');
+  }
+  function renderScenes(d) {
     const scenes = d.playbook.filter(p => !p.system);
     $('#scenes').innerHTML = scenes.length ? scenes.map(p => `<button type="button" class="scene" data-name="${esc(p.name)}"><span class="scene-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h5"/></svg></span><span><strong>${esc(p.title)}</strong><small>${p.lines} 行 · ${esc(p.name)}</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`).join('') : '<p class="empty-line">还没有场景剧本，点"新建场景"开始写。</p>';
     document.querySelectorAll('.scene').forEach(b => b.onclick = () => openScene(b.dataset.name));
-    loadDoc('02-turing.md', '#style-preview'); loadDoc('00-autopilot.md', '#manual');
   }
   const loadDoc = (name, target) => api('/api/content/doc?kind=playbook&name=' + encodeURIComponent(name)).then(d => { $(target).innerHTML = rich(d.text.replace(/^>.*\n/m, '')); }).catch(() => {});
-  const load = () => api('/api/content').then(render).catch(e => notify(e.message));
+  const load = (paint = render) => api('/api/content').then(paint).catch(e => notify(e.message));
 
   $('#goal-form').onsubmit = async ev => {
-    ev.preventDefault(); const f = ev.target;
-    try { await api('/api/content/goal', {goal: f.goal.value, done: f.done.value, stages: readList('stages'), handoff: readList('handoff')}); flash($('#goal-saved'), '已保存，立即生效'); }
-    catch (e) { flash($('#goal-saved'), e.message); }
+    ev.preventDefault();
+    const values = goalValues();
+    const feedback = $('#goal-saved');
+    feedback.classList.add('save-error');
+    // Keep the server's playbook limits visible instead of silently losing the tail.
+    if ([values.goal, values.done].some(text => [...text.trim()].length > 1000))
+      return flash(feedback, '目标和达成条件各限 1000 字');
+    if ([values.stages, values.handoff].some(list => list.length > 20))
+      return flash(feedback, '阶段和交接规则各限 20 条');
+    if ([...values.stages, ...values.handoff].some(text => [...text].length > 300))
+      return flash(feedback, '每条阶段或交接规则限 300 字');
+    const button = form.querySelector('[type=submit]');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await api('/api/content/goal', values);
+      savedGoal = JSON.stringify(values);
+      updateGoal();
+      feedback.classList.remove('save-error');
+      if (savedGoal === JSON.stringify(goalValues())) flash(feedback, '已保存');
+    } catch (e) { flash($('#goal-saved'), e.message); }
+    finally { button.disabled = false; }
   };
   $('#style-form').onsubmit = async ev => {
     ev.preventDefault(); const f = ev.target;captureIdentity();
@@ -99,8 +160,16 @@
   async function openScene(name) {
     editing = name || null; $('#scene-note').textContent = '';
     sform.name.value = name ? name.replace(/\.md$/, '') : ''; sform.text.value = '';
+    sform.keywords.value = '';
     $('#scene-delete').hidden = !name;
-    if (name) { try { sform.text.value = (await api('/api/content/doc?kind=playbook&name=' + encodeURIComponent(name))).text; } catch (e) { notify(e.message); } }
+    if (name) {
+      try {
+        const text = (await api('/api/content/doc?kind=playbook&name=' + encodeURIComponent(name))).text;
+        const marker = text.match(/^<!-- 场景关键词[：:]([^<>\n]+)-->[ \t]*\r?\n?/);
+        sform.keywords.value = marker ? marker[1].trim() : '';
+        sform.text.value = marker ? text.slice(marker[0].length) : text;
+      } catch (e) { notify(e.message); return; }
+    }
     dlg.showModal();
   }
   $('#new-scene').onclick = () => openScene(null);
@@ -108,19 +177,22 @@
     ev.preventDefault();
     const name = sform.name.value.trim().replace(/\.md$/, '') + '.md';
     try {
-      await api('/api/content/doc', {kind: 'playbook', name, text: sform.text.value || `# ${name.replace(/\.md$/, '')}\n`});
+      const keywords = sform.keywords.value.trim();
+      if (/[<>]/.test(keywords)) throw Error('关键词不能包含尖括号');
+      const prefix = keywords ? `<!-- 场景关键词：${keywords} -->\n` : '';
+      await api('/api/content/doc', {kind: 'playbook', name, text: prefix + (sform.text.value || `# ${name.replace(/\.md$/, '')}\n`)});
       if (editing && editing !== name) await api('/api/content/doc/delete', {kind: 'playbook', name: editing});
-      dlg.close(); load(); notify('场景已保存');
+      dlg.close(); load(renderScenes); notify('场景已保存');
     } catch (e) { $('#scene-note').textContent = e.message; }
   };
   $('#scene-delete').onclick = async () => {
     if (!editing || !confirm('删除这个场景剧本？')) return;
-    try { await api('/api/content/doc/delete', {kind: 'playbook', name: editing}); dlg.close(); load(); } catch (e) { notify(e.message); }
+    try { await api('/api/content/doc/delete', {kind: 'playbook', name: editing}); dlg.close(); load(renderScenes); } catch (e) { notify(e.message); }
   };
   document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
   /* Ask the agent to rewrite the playbook */
-  window.kuploAssistant($('#ask-dialog'), {hint: '想改剧本？点我交给值班长'});
+  window.kuploAssistant($('#ask-dialog'), {hint: '想改剧本？点我交给库宝'});
   const askInput = $('#ask-form textarea');
   askInput.value = window.creatoropsTask.read('rules_draft', '');
   askInput.addEventListener('input', () => window.creatoropsTask.write('rules_draft', askInput.value));

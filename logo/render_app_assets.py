@@ -1,27 +1,8 @@
 #!/usr/bin/env python3
-"""Render the Kuplo app brand assets from the vector mascot in logo/icon-composer.
+"""Render Kupo from logo/kupo.mjs. Use --preview DIR for an isolated export.
 
-The artwork of record is the 1024x1024 SVG set in ``logo/icon-composer``:
-
-    mascot-layer.svg             colour, transparent
-    mascot-layer-halo.svg        colour + white keyline (reads on dark UI)
-    mascot-layer-mono-halo.svg   monochrome + white keyline (app icon)
-
-Outputs (all written next to the app that serves them):
-
-    Agentcore/console/static/art/kuplo-mark.png         512  UI brand mark
-    Agentcore/console/static/art/assistant-avatar.png   512  supervisor avatar
-    Agentcore/console/static/art/kuplo-favicon.png       64  browser tab icon
-    Agentcore/console/static/art/kuplo-icon.png        1024  AppIcon.icns source
-
-The app icon follows ``logo/kuplo.icon`` (the Icon Composer bundle the owner
-signed off on): solid white plate, monochrome halo layer, artwork nudged left
-by 36 points. Only the raster export is done here; the .icns is assembled by
-Agentcore/scripts/build-desktop.py.
-
-Usage:
-    python3 logo/render_app_assets.py                 # write into the app
-    python3 logo/render_app_assets.py --preview DIR    # write previews only
+Requires Node and headless Chrome. The app loads the generated scene SVGs
+directly. Render a still mark for the app icon, favicon and navigation.
 """
 
 from __future__ import annotations
@@ -37,11 +18,9 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-ARTWORK = ROOT / "logo/icon-composer"
+ARTWORK = ROOT / "logo/kupo.mjs"
 DEFAULT_OUT = ROOT / "Agentcore/console/static/art"
 
-# logo/kuplo.icon: the mascot layer sits 36 points left of the icon centre.
-ICON_SHIFT_X = -36
 # macOS app icon grid: the rounded square fills the canvas, corner radius 185.4/1024.
 ICON_RADIUS = 185.4
 ICON_BACKGROUND = "#ffffff"
@@ -100,18 +79,18 @@ img {{ display: block; width: {size}px; height: {size}px; }}
 """
 
 
-def icon_page(svg: Path, size: int, shift: float) -> str:
-    """White rounded plate + the artwork, matching logo/kuplo.icon."""
+def icon_page(svg: Path, size: int) -> str:
+    """Keep the headset clear of the rounded corners of the white plate."""
     return f"""<!doctype html><meta charset="utf-8">
 <style>
 html, body {{ margin: 0; width: {size}px; height: {size}px; background: transparent; }}
 .plate {{ position: absolute; inset: 0; background: {ICON_BACKGROUND};
          border-radius: {ICON_RADIUS / 1024 * size:.3f}px; }}
 .art {{ position: absolute; inset: 0; display: grid; place-items: center;
-       transform: translate({shift / 1024 * size:.3f}px, 0); }}
+       transform: scale(.84); }}
 .art img {{ display: block; width: {size}px; height: {size}px;
-           filter: drop-shadow(0 {10 / 1024 * size:.3f}px {18 / 1024 * size:.3f}px rgba(0,0,0,.16))
-                   drop-shadow(0 {2 / 1024 * size:.3f}px {4 / 1024 * size:.3f}px rgba(0,0,0,.10)); }}
+           filter: drop-shadow(0 {10 / 1024 * size:.3f}px {18 / 1024 * size:.3f}px rgba(0,0,0,.06))
+                   drop-shadow(0 {2 / 1024 * size:.3f}px {4 / 1024 * size:.3f}px rgba(0,0,0,.04)); }}
 </style>
 <div class="plate"></div><div class="art"><img src="{svg.as_uri()}"></div>
 """
@@ -132,37 +111,26 @@ def main() -> int:
 
     out = args.preview or args.out
     out.mkdir(parents=True, exist_ok=True)
-    colour = ARTWORK / "mascot-layer.svg"
-    halo = ARTWORK / "mascot-layer-halo.svg"
-    mono_halo = ARTWORK / "mascot-layer-mono-halo.svg"
-    for svg in (colour, halo, mono_halo):
-        if not svg.exists():
-            raise SystemExit(f"missing artwork: {svg}")
+    subprocess.run(["node", ARTWORK, out / "kupo"], check=True)
+    mark = (out / "kupo/mark.svg").resolve()
 
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
-
-        # UI brand mark and supervisor avatar: the halo version reads on both
-        # #FFFFFF cards and the #191919 dark theme, the keyline is invisible on light.
         raw = work / "mark@1024.png"
-        render(art_page(halo, 1024), 1024, 1024, raw, work)
+        render(art_page(mark, 1024), 1024, 1024, raw, work)
+        if out.resolve() == DEFAULT_OUT.resolve():
+            shutil.copy2(raw, ROOT / "logo/kuplo.icon/Assets/kuplo-cat.png")
         downscale(raw, 512, out / "kuplo-mark.png")
         shutil.copy2(out / "kuplo-mark.png", out / "assistant-avatar.png")
 
-        # App icon: white plate + monochrome halo layer, as in logo/kuplo.icon.
         icon = work / "icon@1024.png"
-        render(icon_page(mono_halo, 1024, ICON_SHIFT_X), 1024, 1024, icon, work)
+        render(icon_page(mark, 1024), 1024, 1024, icon, work)
         shutil.copy2(icon, out / "kuplo-icon.png")
 
-        # Favicon: same composition, supersampled then reduced so 16 px stays clean.
-        factor = max(1, args.supersample)
+        size = 64 * max(1, args.supersample)
         big = work / "favicon-big.png"
-        render(icon_page(mono_halo, 64 * factor, ICON_SHIFT_X * factor), 64 * factor, 64 * factor, big, work)
+        render(art_page(mark, size), size, size, big, work)
         downscale(big, 64, out / "kuplo-favicon.png")
-
-        # Colour icon preview for docs: useful when comparing against the mono plate.
-        if args.preview:
-            render(icon_page(halo, 1024, ICON_SHIFT_X), 1024, 1024, out / "preview-icon-colour.png", work)
 
     for name in ("kuplo-mark.png", "assistant-avatar.png", "kuplo-favicon.png", "kuplo-icon.png"):
         path = out / name

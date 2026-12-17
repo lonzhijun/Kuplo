@@ -31,7 +31,22 @@ def main() -> int:
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--list", action="store_true", help="list indexed creators instead of searching")
     ap.add_argument("--shortlist", action="store_true", help="with --list: only shortlisted")
+    ap.add_argument("--mode",choices=["accounts","viral","instagram"],default="accounts")
+    ap.add_argument("--budget",default="0.10")
+    ap.add_argument("--query",help="Public Monid keyword or username")
+    ap.add_argument("--location",default="")
+    ap.add_argument("--min-followers",type=int,default=0)
+    ap.add_argument("--max-followers",type=int,default=0)
+    ap.add_argument("--min-views",type=int,default=0)
     args = ap.parse_args()
+    if args.providers=="monid":
+        if not args.query or args.no_store:
+            ap.error("Monid requires --query and stores results locally")
+        import runpy
+        run = runpy.run_path(str(CORE/"skills/creator-outreach/workflow.py"))["run"]
+        print(json.dumps(run("research",{k:vars(args)[k] for k in (
+            "query","mode","budget","location","min_followers","max_followers","min_views")}),ensure_ascii=False))
+        return 0
 
     if args.list:
         conn = index.connect()

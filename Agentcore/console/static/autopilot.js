@@ -1,4 +1,4 @@
-/* 私信 · 值班工位：值班长扫收件箱，工位并行想回复，发送按真人节奏。 */
+/* 私信 · 值班工位：库宝扫收件箱，工位并行想回复，发送按真人节奏。 */
 (() => {
   // A timed-out download may still arrive after the bootstrap has retried it.
   if (window.creatoropsDutyLoaded) return;
@@ -21,33 +21,72 @@
   /* The duty board: the lead watches the inboxes and sends; each desk holds one conversation.
      It shows the real thing: who each desk is answering, what they said, and replies being typed. */
   const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6 6 18"/></svg>';
-  const IDLE = [
-    {art:'idle-phone', label:'在刷手机'},
-    {art:'idle-book', label:'在看书'},
-    {art:'idle-music', label:'在听音乐'},
-    {art:'idle-sleep', label:'打个盹'},
+  const idleSeats = [
+    ['phone','刷手机'], ['book','看书'], ['music','听歌'],
+    ['sleep','打盹'], ['coffee','喝咖啡'], ['writing','记笔记']
   ];
-  const art = name => `<img loading="lazy" class="art" src="/static/art/${name}.webp" alt="" width="640" height="${name.startsWith('desk') || name.startsWith('idle') ? 619 : 481}" decoding="async">`;
-  function deskCard(desk) {
-    const j = desk.job, n = String(desk.slot + 1).padStart(2, '0');
-    const idle = IDLE[desk.slot % IDLE.length];
-    // Waiting desks each pass the time their own way; the scene stays put, only the person changes.
-    if (!j) return `<article class="desk" data-state="idle">${art(idle.art)}<header><span class="desk-no">${n}</span><span class="desk-state">空着</span></header><p class="desk-idle">${idle.label}，等值班长派私信</p></article>`;
-    return `<article class="desk" data-state="working">${art('desk-working')}
-      <header><span class="desk-no">${n}</span><span class="desk-state">${j.followup ? '在写跟进' : '在想怎么回'}<span class="caret"></span></span></header>
-      ${who(j)}
-      ${j.last_in ? `<blockquote>${esc(j.last_in)}</blockquote>` : '<blockquote class="first">第一次联系，在写开场白</blockquote>'}
-      ${j.status==='thinking'?`<button class="cancel-send" type="button" data-cancel-send="${esc(j.id)}">取消任务</button>`:''}
+  // Each transparent sheet contains two rows of three hand-drawn frames.
+  const frames = {
+    phone:['reading',0], book:['reading',1], music:['music',0], sleep:['music',1],
+    coffee:['coffee',0], writing:['coffee',1], dogKeys:['typing',0], catKeys:['typing',1],
+    cat:['blink',0], dog:['blink',1], puzzled:['reaction',0], cheer:['reaction',1]
+  };
+  function pet(action) {
+    const [sheet,row] = frames[action];
+    return `<span class="pet" data-action="${action}" data-row="${row}" aria-hidden="true"><img src="/static/art/kupo/pets/${sheet}.webp" alt="" width="1536" height="1024"></span>`;
+  }
+  function leads(mood, sent) {
+    const resting = mood === 'off' || mood === 'idle';
+    const cat = resting ? 'sleep' : mood === 'handoff' ? 'puzzled' : 'cat';
+    const dog = resting || mood === 'paused' ? 'coffee' : mood === 'working' ? 'dogKeys' : 'dog';
+    return `<div class="art pet-pair">${pet(cat)}${pet(sent && mood === 'watching' ? 'cheer' : dog)}</div>`;
+  }
+  $('#ap-setup .art').outerHTML = leads('watching', false);
+  const seatNumber = slot => String(slot + 1).padStart(2,'0');
+  const jobLabel = j => j.status === 'ready' ? '待发送' : j.status === 'sending' ? '发送中' : j.followup ? '写跟进' : j.last_in ? '写回复' : '写开场白';
+  function seat({slot, job}, index, desks) {
+    const [idle, activity] = idleSeats[desks.length === 1 ? 1 : slot % idleSeats.length];
+    const cat = desks.length === 1 || slot % 2 === 1;
+    const pose = !job ? idle : job.status === 'ready' ? (cat ? 'cat' : 'dog')
+      : cat ? 'catKeys' : 'dogKeys';
+    return `<article class="desk" data-state="${job?'working':'idle'}" data-facing="${cat && job?'left':'right'}">
+      <div class="desk-scene">${pet(pose)}</div>
+      <header><span class="desk-no">${seatNumber(slot)}</span><span class="desk-state">${job?jobLabel(job):activity}</span></header>
+    </article>`;
+  }
+  function deskJob({slot,job:j}) {
+    // Ready and sending jobs already have a preview and controls in the outbox.
+    if (j?.status !== 'thinking') return '';
+    return `<article class="desk-job">
+      <span class="desk-no">${seatNumber(slot)}</span>
+      <div class="desk-task">${who(j,jobLabel(j))}
+        <blockquote>${j.last_in ? esc(j.last_in) : '第一次联系，在写开场白'}</blockquote>
+      </div>
+      <button class="cancel-send" type="button" data-cancel-send="${esc(j.id)}" aria-label="取消给 @${esc(j.recipient)} 的任务">取消任务</button>
     </article>`;
   }
   const sendLabels = {waiting:'等待发送', checking:'核对会话', typing:'正在输入', ready_to_submit:'准备提交', submitting:'正在提交', confirming:'确认发送结果'};
-  function board(s) {
+  function board(s, sent) {
     const on = s.config.on, run = s.lead, handoff = s.browser_handoff;
-    const mood = !on ? 'off' : s.status === 'paused' ? 'paused' : s.status === 'blocked' ? 'handoff' : run?.kind === 'send' ? 'working' : run?.kind === 'scan' ? 'scan' : s.status === 'sleeping' ? 'idle' : 'watching';
+    const mood = !on ? 'off' : s.status === 'paused' ? 'paused' : ['blocked','error'].includes(s.status) ? 'handoff' : run?.kind === 'send' ? 'working' : run?.kind === 'scan' ? 'scan' : s.status === 'sleeping' ? 'idle' : 'watching';
     const sending = s.queue.find(j => j.id === run?.active_job) || s.queue.find(j => j.status === 'sending');
-    const title = !on ? '值班长下班了' : handoff?.kind === 'browser_control' ? '浏览器由你接管' : handoff ? (handoff.url ? '网页需要你帮一下' : '请查看原任务') : run?.kind === 'scan' ? (run.yielding ? '正在让出浏览器' : '正在看收件箱') : run?.kind === 'send' ? (sendLabels[sending?.send_phase] || '准备发送回复') : s.status === 'sleeping' ? '不在值班时段，先休息' : s.status === 'blocked' ? '值班暂时无法继续' : '在盯着收件箱';
-    const channels = (s.config.channels || []).filter(c => c.enabled).map(c => c.name).join('、');
-    const sub = !on ? '打开值班后，值班长会盯着收件箱，把私信分给工位' : (s.note && s.note !== '值班中' ? s.note : channels);
+    const title = (() => {
+      if (!on) return '库宝下班了';
+      if (handoff?.kind === 'browser_control' || s.status === 'paused') return '浏览器由你接管';
+      if (handoff) return handoff.url ? '网页需要你帮一下' : '请查看原任务';
+      if (s.status === 'blocked') return '值班暂时无法继续';
+      if (s.status === 'error') return '值班遇到问题';
+      if (s.status === 'sleeping') return '不在值班时段，先休息';
+      if (s.status === 'waiting') return '正在等浏览器空闲';
+      if (run?.kind === 'scan') return run.yielding ? '正在让出浏览器' : '正在看收件箱';
+      if (run?.kind === 'send') return sendLabels[sending?.send_phase] || '准备发送回复';
+      return s.status === 'waiting_to_send' ? '回复已准备好' : '在盯着收件箱';
+    })();
+    const channels = (s.config.channels || []).filter(c => c.enabled !== false).map(c => c.name || c.url).join('、');
+    const sub = on ? (s.note && s.note !== '值班中' ? s.note : channels)
+      : !channels ? '请在值班设置里启用收件箱。'
+      : s.config.dry_run ? '演练时只生成回复，不会发送。'
+      : '开启后，助手会在' + channels + '自动回复和跟进。';
     const ready = s.queue.filter(j => j.status !== 'queued');
     const when = j => {
       if (j.status === 'sending') return sendLabels[j.send_phase] || '准备发送';
@@ -57,11 +96,12 @@
       return s.lead || s.status === 'waiting' ? '等待浏览器' : '等待发送';
     };
     const outbox = ready.length ? `<div class="outbox"><h3>待发回复 <span class="meta">${ready.length}</span></h3><ol>${ready.map(j => `<li data-state="${esc(j.status)}"><span class="avatar">${initial(j.recipient)}</span><span class="who-name">@${esc(j.recipient)}</span><span class="out-text">${esc(j.reply || '')}${j.send_phase === 'typing' ? '<span class="caret"></span>' : ''}</span><span class="meta">${when(j)}</span><button type="button" class="cancel-send" data-cancel-send="${esc(j.id)}" aria-label="${j.status==='sending'?'停止发送':'取消发送'}给 @${esc(j.recipient)}">${j.status==='sending'?'停止发送':'取消发送'}</button></li>`).join('')}</ol></div>` : '';
+    const reveal = window.kuploMotion?.changes($('#lead'), '.board-stats dd, .lead-info h2, .pet-pair img');
     window.creatoropsPatch($('#lead'), `
       <div class="lead-main">
-        ${art(['off','paused'].includes(mood) ? 'lead-rest' : mood === 'handoff' ? 'lead-handoff' : 'lead-on')}
+        ${leads(mood, sent)}
         <div class="lead-info">
-          <span class="lead-role"><i class="lamp"></i>值班长</span>
+          <span class="lead-role"><i class="lamp"></i>库宝</span>
           <h2>${title}</h2>
           <p>${esc(sub)}</p>
           <div class="lead-actions">${handoff?.kind==='browser_control' ? '' : on && (handoff || s.status==='blocked') ? (handoff && window.creatoropsHandoff?.controls(handoff) || '<a class="handoff-action handoff-primary" href="/static/workbench.html?view=connections">查看浏览器</a>') : `<button class="wb-button btn-sm" id="ap-wake" type="button" ${on ? '' : 'disabled aria-hidden="true"'}>现在看一眼</button>`}</div>
@@ -74,32 +114,99 @@
       </div>
       ${outbox}`);
     $('#lead').dataset.state = mood;
+    const cheer = $('#lead [data-action="cheer"]');
+    if (cheer) setTimeout(() => {
+      if (cheer.isConnected && cheer.dataset.action === 'cheer') cheer.outerHTML = pet('dog');
+    }, 1500);
+    reveal?.();
     const wake = $('#ap-wake');
-    if (wake) wake.onclick = async () => { try { render(await api('/api/autopilot/wake', {})); notify('值班长马上去看收件箱'); } catch (e) { notify(e.message); } };
+    if (wake) wake.onclick = async () => { try { render(await api('/api/autopilot/wake', {})); notify('库宝马上去看收件箱'); } catch (e) { notify(e.message); } };
 
     const busy = s.desks.filter(d => d.job).length;
     $('#desk-count').textContent = `${busy}/${s.desks.length}`;
-    $('#desks').style.setProperty('--desk-count', String(s.desks.length || 1));
-    $('#desk-note').textContent = busy ? '每个工位同时处理一段对话' : on ? '没有要回的私信' : '';
-    window.creatoropsPatch($('#desks'), s.desks.map(d => deskCard(d)).join(''));
     const held = s.queue.filter(j => j.status === 'queued');
+    $('#desk-note').textContent = held.length ? `${held.length} 段对话排队中`
+      : !on || s.status === 'sleeping' ? '休息中' : busy ? (busy === s.desks.length ? '全部忙碌' : `还有 ${s.desks.length - busy} 个空位`)
+      : s.status === 'watching' ? '等待新私信' : '工位空闲';
+    const seats = $('#desks');
+    seats.style.setProperty('--desk-count', String(s.desks.length || 1));
+    const change = window.kuploMotion?.changes(seats,'.desk-state');
+    window.creatoropsPatch(seats, s.desks.map(seat).join(''));
+    change?.();
+    const jobs = $('#desk-jobs');
+    const conversations = s.desks.map(deskJob).join('');
+    jobs.hidden = !conversations;
+    window.creatoropsPatch(jobs, conversations);
     $('#queue').hidden = !held.length;
     $('#queue').innerHTML = held.length ? `<h3 class="section-title">挂起 <span class="meta">${held.length}</span><small>工位空出来就接着处理</small></h3><div class="held">${held.map(j => `<div class="held-item"><span class="avatar">${initial(j.recipient)}</span><div><strong>@${esc(j.recipient)}</strong><span>${esc(j.last_in || '')}</span></div><button type="button" class="cancel-send" data-cancel-send="${esc(j.id)}">取消</button></div>`).join('')}</div>` : '';
   }
 
-  const statusText = {off:'值班关着', watching:'值班中', working:'值班中', sleeping:'休息中', paused:'浏览器由你接管', blocked:'等待你处理', waiting:'等你的任务用完浏览器', waiting_to_send:'回复已准备好', error:'值班遇到问题'};
+  const statusText = {off:'值班已关闭', watching:'值班中', working:'值班中', sleeping:'休息中', paused:'浏览器由你接管', blocked:'等待你处理', waiting:'等你的任务用完浏览器', waiting_to_send:'回复已准备好', error:'值班遇到问题'};
+  let selectedBot = '';
+  const botKey = c => String(c.id || c.name);
+  const currentBot = () => state?.config.channels.find(c => botKey(c) === selectedBot);
+  const matchesBot = (c, row) => row.channel === c.name || (c.id && row.channel === c.id);
+  function renderBots(s) {
+    const channels = s.config.channels || [];
+    const bot = currentBot();
+    if (!bot) selectedBot = '';
+    $('#bot-browser').hidden = !channels.length;
+    $('#office').hidden = !channels.length;
+    $('#bot-profile').hidden = !bot;
+    $('[data-tab="activity"]').hidden = !!bot;
+    if (bot && tab === 'activity') tab = 'dossiers';
+    const list = channels.map(c => {
+      const n = s.conversations.filter(row => matchesBot(c, row)).length;
+      const status = c.enabled === false ? '已停用' : !s.config.on ? '休息中' : statusText[s.status] || '已启用';
+      return `<button type="button" data-bot="${esc(botKey(c))}" aria-pressed="${botKey(c) === selectedBot}">
+        <img src="/static/art/assistant-avatar.png" alt=""><span><b>${esc(c.bot_name || c.name)}</b>
+        <small>${esc(status)} · ${n} 段对话</small></span></button>`;
+    }).join('');
+    window.creatoropsPatch($('#bot-list'), `<button type="button" data-bot="" aria-pressed="${!bot}">全部</button>${list}`);
+    const info = bot && s.bots?.find(item => item.id === bot.id);
+    if (!bot) return;
+    const jobs = [...s.desks.map(d => d.job).filter(Boolean), ...s.queue];
+    const tasks = [...new Map(jobs.filter(j => matchesBot(bot,j)).map(j => [j.id,j])).values()];
+    const labels = {queued:'等待处理', thinking:'正在准备回复', ready:'等待发送', sending:'正在发送'};
+    window.creatoropsPatch($('#bot-profile'), `
+      <div class="bot-intro"><div><h2>${esc(bot.bot_name || bot.name)}</h2><small>${esc(bot.url)}</small></div>
+      <a class="wb-button btn-sm" href="/bots#bot=${encodeURIComponent(botKey(bot))}">和 Bot 聊天 →</a></div>
+      <dl><dt>回复身份</dt><dd>${esc(info?.identity || '沿用剧本设置')}</dd>
+      <dt>跟进目标</dt><dd>${esc(s.business_goal || s.config.goal || '尚未设置')} <a class="ap-link" href="/rules">查看剧本</a></dd>
+      ${bot.bot_instruction ? `<dt>长期指令</dt><dd>${esc(bot.bot_instruction)}</dd>` : ''}</dl>
+      ${info?.ambiguous ? '<p>存在同名收件箱，无法区分档案。请在值班设置里区分名称。</p>' :
+        tasks.map(j => `<div class="bot-task"><div><a href="/dossier?key=${encodeURIComponent(j.key)}">${esc(labels[j.status] || j.status)} · @${esc(j.recipient)} →</a>
+          <p>${esc(j.reply || j.last_in || '')}</p></div>
+          ${j.status === 'queued' ? '' : `<button type="button" class="cancel-send" data-cancel-send="${esc(j.id)}">${j.status === 'sending' ? '停止发送' : '取消任务'}</button>`}</div>`).join('')}`);
+  }
+  $('#bot-list').onclick = e => {
+    const button = e.target.closest('[data-bot]');
+    if (!button) return;
+    selectedBot = button.dataset.bot;
+    tab = selectedBot ? 'dossiers' : 'recent';
+    render(state);
+  };
+  $('#add-bot').onclick = () => {
+    openSettings();
+    $('#ap-add-channel').click();
+    $('#ap-channels .ch-row:last-child .ch-url').focus();
+  };
   function render(s) {
+    const sent = state && !state.config.dry_run && !s.config.dry_run && s.recent.some(j =>
+      j.status === 'sent' && j.id && state.queue.some(pending => pending.id === j.id));
     state = s;
     const on = s.config.on;
     const hasInbox = (s.config.channels || []).some(c => c.enabled !== false && (c.url || c.name));
     $('#ap-toggle').dataset.on = String(on);
-    $('#ap-toggle b').textContent = on ? (s.browser_handoff?.kind==='browser_control'?'交还助手':'停止并接管') : (hasInbox ? '开始值班' : '先添加收件箱');
+    $('#ap-toggle b').textContent = on ? (s.browser_handoff?.kind==='browser_control'?'交还助手':'停止并接管') : (hasInbox ? '开始值班' : '请先启用收件箱');
     const st = $('#ap-status'); st.dataset.state = on ? s.status : 'off';
     st.querySelector('span').textContent = (statusText[on ? s.status : 'off'] || s.status) + (s.config.dry_run ? '（演练模式，不会真的发出）' : '');
     const empty = !(s.config.channels || []).length;
+    $('#ap-toggle').hidden = empty && !on;
     $('#ap-setup').hidden = !empty; $('#office').hidden = empty; $('#ap-history').hidden = empty;
-    $('#ap-reach').hidden = !on;
-    board(s);
+    $('#ap-reach').hidden = !on || currentBot()?.enabled === false;
+    board(s, sent);
+    renderBots(s);
 
     const handoffs = s.conversations.filter(c => c.status === 'handoff');
     $('#ap-needs').hidden = !handoffs.length;
@@ -116,7 +223,10 @@
   window.addEventListener('kuplo:handoff-ready',()=>{if(state)render(state);});
   const recentLabel = {cancelled:['已取消',''], sent:['已回复','green'], handoff:['交给你','amber'], achieved:['已达成','green'], skipped:['无需回复',''], failed:['发送失败','red']};
   function renderTab() {
-    const s = state; if (!s) return;
+    if (!state) return;
+    const bot = currentBot();
+    const visible = row => matchesBot(bot, row) && !state.bots?.find(b => b.id === bot.id)?.ambiguous;
+    const s = bot ? {...state, recent:state.recent.filter(visible), conversations:state.conversations.filter(visible)} : state;
     let html = '';
     if (tab === 'recent') html = s.recent.length ? s.recent.map(j => { const [label, tone] = recentLabel[j.status] || [j.status, '']; return `<div class="row">
         <span class="avatar">${initial(j.recipient)}</span>
@@ -134,7 +244,7 @@
       if (selected) { selected.scrollIntoView({block:'nearest'}); scrolledArchive = archiveTarget(); }
     }
   }
-  window.addEventListener('hashchange', () => { if (location.hash === '#dossiers' || archiveTarget()) { tab = 'dossiers'; if (state) renderTab(); } });
+  window.addEventListener('hashchange', () => { if (location.hash === '#dossiers' || archiveTarget()) { tab = 'dossiers'; selectedBot = ''; if (state) render(state); } });
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; if (tab !== 'dossiers') scrolledArchive = null; document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderTab(); });
 
   let primaryBusy = false;
@@ -155,7 +265,7 @@
   }});
   const load = () => live.refresh();
 
-  $('#office').addEventListener('click',async event=>{const button=event.target.closest('[data-cancel-send]');if(!button||button.disabled)return;button.disabled=true;try{const result=await api('/api/autopilot/cancel-send',{job:button.dataset.cancelSend});notify(result.requires_check?'已停止后续操作，请核对网页上是否已发送':'已取消发送');await load();}catch(error){notify(error.message);button.disabled=false;}});
+  for (const host of [$('#office'), $('#bot-profile')]) host.addEventListener('click',async event=>{const button=event.target.closest('[data-cancel-send]');if(!button||button.disabled)return;button.disabled=true;try{const result=await api('/api/autopilot/cancel-send',{job:button.dataset.cancelSend});notify(result.requires_check?'已停止后续操作，请核对网页上是否已发送':'已取消发送');await load();}catch(error){notify(error.message);button.disabled=false;}});
   $('#ap-retry').onclick = load;
 
   /* Controls */
@@ -186,7 +296,7 @@
 
   /* Reach out first */
   const reach = $('#reach-dialog');let reachRequestId='';
-  $('#ap-reach').onclick = () => { reachRequestId=crypto.randomUUID();$('#reach-note').textContent = '';const channels=(state?.config.channels||[]).filter(c=>c.enabled);$('#reach-channel').innerHTML=(channels.length===1?'':'<option value="">选择收件箱</option>')+channels.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} · ${esc(new URL(c.url).hostname)}</option>`).join('');reach.showModal(); };
+  $('#ap-reach').onclick = () => { reachRequestId=crypto.randomUUID();$('#reach-note').textContent = '';const channels=(state?.config.channels||[]).filter(c=>c.enabled);$('#reach-channel').innerHTML=(channels.length===1?'':'<option value="">选择收件箱</option>')+channels.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} · ${esc(new URL(c.url).hostname)}</option>`).join('');if (currentBot()?.enabled) $('#reach-channel').value = currentBot().id;reach.showModal(); };
   reach.querySelector('[data-close]').onclick = () => reach.close();
   $('#reach-form').onsubmit = async ev => {
     ev.preventDefault(); const f = new FormData(ev.target),button=ev.target.querySelector('[type=submit]');button.disabled=true;

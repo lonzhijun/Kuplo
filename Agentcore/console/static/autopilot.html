@@ -3,20 +3,21 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>私信 · Kuplo</title>
-<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png">
+<link rel="icon" type="image/png" sizes="64x64" href="/static/art/kuplo-favicon.png?v=2">
 <meta name="color-scheme" content="light dark">
 <script src="/static/boot.js?v=1"></script>
 <script src="/static/client.js?v=1"></script>
-<link rel="stylesheet" href="/static/workspace.css?v=53">
-<link rel="stylesheet" href="/static/autopilot.css?v=51">
-<link rel="stylesheet" href="/static/refinement.css?v=23">
+<link rel="stylesheet" href="/static/workspace.css?v=58">
+<link rel="stylesheet" href="/static/autopilot.css?v=56">
+<link rel="stylesheet" href="/static/refinement.css?v=24">
 </head>
 <body data-view="monitor">
-<script src="/static/ui.js?v=60"></script>
+<script src="/static/motion.js?v=1"></script>
+<script src="/static/ui.js?v=65"></script>
 <main class="page ap">
   <header class="page-head ap-head">
     <div>
-      <h1>私信</h1>
+      <h1>私信值班</h1>
       <p id="ap-status"><i class="dot"></i><span>正在读取值班状态</span></p>
     </div>
     <div class="page-actions">
@@ -31,13 +32,19 @@
 
   <section class="ap-setup" id="ap-setup" hidden>
     <div class="ap-setup-copy">
-      <h2>把收件箱交给助手</h2>
-      <p>贴上私信页的网址就行。它用你浏览器里已登录的账号，按剧本回复和跟进，拿不准的才来问你。</p>
+      <img class="art" src="/static/art/kupo/welcome.svg" alt="" width="160" height="120">
+      <div>
+        <h2>先接入一个收件箱</h2>
+        <p>粘贴已登录的私信列表页网址，自动创建 Bot。名称和回复身份可以稍后再改。</p>
+      </div>
     </div>
     <form id="ap-quick">
       <label>收件箱网址<input name="url" type="url" required placeholder="https://www.instagram.com/direct/inbox/"></label>
-      <label>想达成什么（可选）<input name="goal" placeholder="例如：约对方到店体验，并确认时间"></label>
-      <button class="wb-primary" type="submit">搭建收件箱</button>
+      <label>跟进目标（选填）<input name="goal" placeholder="例如：约对方到店体验，并确认时间"></label>
+      <div class="setup-submit">
+        <p>开启值班后，助手会按剧本自动回复和跟进。</p>
+        <button class="wb-primary" type="submit">搭建收件箱</button>
+      </div>
     </form>
   </section>
 
@@ -48,9 +55,16 @@
 
   <section class="office" id="office" aria-label="值班工位">
     <article class="lead" id="lead"></article>
-    <div class="desks-head"><h2 class="section-title">工位 <span class="meta" id="desk-count"></span></h2><span class="desks-note" id="desk-note"></span></div>
+    <div class="desks-head"><h2 class="section-title">回复工位 <span class="meta" id="desk-count"></span></h2><span class="desks-note" id="desk-note"></span></div>
     <div class="desks" id="desks"></div>
+    <div id="desk-jobs" aria-label="正在处理的会话" hidden></div>
     <div class="held-box" id="queue" hidden></div>
+  </section>
+
+  <section id="bot-browser" hidden aria-label="收件箱 Bot">
+    <div class="bot-heading"><h2 class="section-title">我的 Bot</h2><button id="add-bot" type="button" class="text-btn btn-sm">＋ 接入收件箱</button></div>
+    <div id="bot-list" role="group" aria-label="选择 Bot"></div>
+    <article id="bot-profile" hidden></article>
   </section>
 
   <section class="ap-history" id="ap-history">
@@ -155,7 +169,7 @@
     };
     const controller = ok => {
       if (!ok) return complete(false);
-      download('/static/autopilot.js?v=55', complete);
+      download('/static/autopilot.js?v=62', complete);
     };
     if (window.creatoropsPatch) controller(true);
     else download('/static/dom-patch.js?v=1', controller);

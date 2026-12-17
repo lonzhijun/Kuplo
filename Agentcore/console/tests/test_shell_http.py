@@ -15,7 +15,7 @@ class ShellHTTPTests(unittest.TestCase):
         self.base = 'http://127.0.0.1:' + str(self.http.server_port)
 
     def test_top_level_routes_serve_shell_but_frames_serve_page(self):
-        for path, title in [('/', '新任务'), ('/autopilot', '值班工位'),
+        for path, title in [('/', '新任务'), ('/autopilot', '值班工位'), ('/bots', 'bot-compose'),
                             ('/rules', 'goal-form'), ('/discovery', 'brief'),
                             ('/static/workbench.html?view=library', 'document-body')]:
             with self.subTest(path=path):

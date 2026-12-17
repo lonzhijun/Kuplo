@@ -15,6 +15,9 @@ Use browser-workspace and its Playwright session as the default. Reuse the user'
 
 Never invent handles, counts, locations, emails or facts. Do not use seed results for a real task. Login and verification require browser-handoff; stop and let the user complete the step in their original browser, then continue the same task.
 
+## Monid
+Only on explicit Monid requests use workflow.py --action research --data '{"mode":"viral","query":"pottery","budget":0.10}'. Use accounts for TikTok accounts, viral for TikTok outliers or instagram for a single known username. Only pass public keywords or username, never a full brief, messages or brand documents. Pass location, min_followers, max_followers and min_views separately. Reuse a UUID id for retries. Poll research-status with {"id":"…"} and use research-cancel to stop. Report spend, pending charges, dates, sample size and missing evidence. Do not count unverified locations as matches or contact candidates on a search request.
+
 ## Explicit data-source requests
 
 When the user specifically asks to use the public YouTube source, an imported list, or a configured paid API, the optional deterministic source helper remains available:

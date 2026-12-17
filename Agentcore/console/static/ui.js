@@ -6,7 +6,7 @@
   let parentShell = null;
   if (embedded) { try { parentShell = parent.creatoropsShell; } catch {} }
   window.creatoropsHostShell = parentShell;
-  const routes = {home:'/',rules:'/rules',dashboard:'/overview',discovery:'/discovery',library:'/static/workbench.html?view=library',templates:'/static/workbench.html?view=templates',monitor:'/autopilot',records:'/static/workbench.html?view=records',debug:'/debug',connections:'/static/workbench.html?view=connections'};
+  const routes = {home:'/',rules:'/rules',dashboard:'/overview',discovery:'/discovery',library:'/static/workbench.html?view=library',templates:'/static/workbench.html?view=templates',monitor:'/autopilot',bots:'/bots',records:'/static/workbench.html?view=records',debug:'/debug',connections:'/static/workbench.html?view=connections'};
   const workbenchView = new URLSearchParams(location.search).get('view');
   const current = document.body.dataset.view || (location.pathname.includes('workbench') && workbenchView) || (document.querySelector('.search-panel') ? 'discovery' : 'dashboard');
   const hostOrigin = new URLSearchParams(location.search).get('parent') || (document.referrer ? new URL(document.referrer).origin : null);
@@ -41,7 +41,7 @@
         const url = new URL(a.href, location.href);
         if (url.origin !== location.origin || !parentShell.view(url)) return;
         if (url.pathname === location.pathname && url.search === location.search && url.hash && !url.hash.startsWith('#chat=')) return;
-        if (!['/', '/autopilot', '/rules', '/overview', '/discovery'].includes(url.pathname) && !/^\/static\/(web|index|autopilot|rules|discovery|workbench)\.html$/.test(url.pathname)) return;
+        if (!['/', '/autopilot', '/bots', '/rules', '/overview', '/discovery'].includes(url.pathname) && !/^\/static\/(web|index|autopilot|bots|rules|discovery|workbench)\.html$/.test(url.pathname)) return;
         event.preventDefault(); parentShell.navigate(url.href);
       });
       window.addEventListener('hashchange', () => parentShell.syncURL(location.href, window));
@@ -55,7 +55,7 @@
   }
   if (!document.querySelector('#kuplo-onboarding-script')) {
     const setupScript=document.createElement('script');setupScript.id='kuplo-onboarding-script';
-    setupScript.src='/static/onboarding.js?v=1';(document.head||document.body).append(setupScript);
+    setupScript.src='/static/onboarding.js?v=3';(document.head||document.body).append(setupScript);
   }
   document.body.classList.add('standalone');
   document.documentElement.classList.add('shell');
@@ -72,6 +72,7 @@
     search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14 M20 20l-4-4',
     refresh:'M20 11a8 8 0 1 0-2.35 6.65 M20 5v6h-6',
     creators:'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1 M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M21 19v-1a4 4 0 0 0-3-3.9 M15.5 4.1a3 3 0 0 1 0 5.8',
+    bots:'M12 3v3 M6 6h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z M8.5 11v2 M15.5 11v2 M10 16h4',
     chat:'M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z',
     rules:'M8 6h11 M8 12h11 M8 18h11 M4 6h.01 M4 12h.01 M4 18h.01',
     book:'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3',
@@ -92,9 +93,9 @@
     more:'M7.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0 M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0 M19.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0',
   };
   const icon = key => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>`;
-  const spaces = [['monitor','私信','chat'],['rules','剧本','rules'],['library','知识库','book'],['discovery','创作者','creators']];
+  const spaces = [['monitor','私信','chat'],['bots','Bots','bots'],['rules','剧本','rules'],['library','知识库','book'],['discovery','创作者','creators']];
   const menu = [['connections','设置','settings'],['templates','任务模板','templates'],['records','操作记录','log'],['debug','值班调试','debug']];
-  // The duty assistant's swept hair and blue headset are the Kuplo mascot.
+  // Keep the navigation mark still, even when work is in progress.
   const mark = `<span class="ui-mark"><img src="/static/art/kuplo-mark.png" alt="" width="24" height="24"></span>`;
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -102,7 +103,7 @@
   rail.className = 'ui-rail'; rail.setAttribute('aria-label','主导航');
   rail.innerHTML = `
     <div class="ui-rail-head">
-      <div class="ui-brand" aria-label="Kuplo"><span>Kuplo</span></div>
+      <div class="ui-brand" aria-label="Kuplo">${mark}<span>Kuplo</span></div>
       <button class="ui-icon-btn" id="rail-toggle" aria-label="收起侧栏" aria-expanded="true">${icon('sidebar')}</button>
     </div>
     <nav class="ui-nav" aria-label="主导航">
@@ -244,7 +245,9 @@
   const railTabs = PANES.map(pane => rail.querySelector('[data-rail-pane="' + pane + '"]'));
   const findTask = rail.querySelector('#rail-find'), findArchive = rail.querySelector('#rail-archive-find');
   const setPane = (pane, save) => {
+    const changed = railLists.dataset.pane !== pane;
     railLists.dataset.pane = pane;
+    if (changed && save) window.kuploMotion?.arrive(railLists.querySelector(pane === 'tasks' ? '.ui-task-pane' : '.ui-archive-pane'));
     railTabs.forEach((tab, index) => {
       const on = PANES[index] === pane;
       tab.setAttribute('aria-selected', String(on));
@@ -285,7 +288,9 @@
         <i aria-hidden="true"></i><span>${esc(chat.title || '未命名任务')}</span><time>${time(chat.updated)}</time>
       </a><div class="ui-task-actions"><button type="button" data-chat-action="more" aria-label="管理会话 ${esc(chat.title)}" aria-haspopup="menu" aria-expanded="false">${icon('more')}</button></div></div>`;
     }
+    const settle = window.kuploMotion?.rows(list,'.ui-task-row',row => row.dataset.chat);
     list.innerHTML = html + '</div>';
+    settle?.();
   };
   const chatMenu = document.createElement('div');
   chatMenu.className = 'ui-chat-menu'; chatMenu.hidden = true; chatMenu.setAttribute('role','menu');
@@ -426,18 +431,28 @@
   const needs = window.creatoropsClient.watch({select:'overview', interval:20000, next(data) {
     const n = data.metrics?.needsHuman ?? (data.handoffs || []).length;
     for (const badge of [needsCount, peek.querySelector('#mini-needs-count')]) {
+      const changed = Number(badge.textContent) !== n;
       badge.hidden = !n; badge.textContent = n || '';
+      if (changed && n) window.kuploMotion?.arrive(badge);
     }
   }});
-  /* Autopilot: a live dot on 私信 while on duty. */
   const dmLink = rail.querySelector(`.ui-nav a[href="${routes.monitor}"]`);
+  const dutyTag = document.createElement('em');
+  dmLink.append(dutyTag);
+  const dutyLabels = {
+    off:'已关闭', watching:'值班中', working:'值班中', sleeping:'休息中',
+    paused:'已接管', blocked:'待处理', waiting:'等浏览器', waiting_to_send:'待发送', error:'遇到问题'
+  };
   const duty = window.creatoropsClient.watch({select:'duty', next(d) {
-    if (!dmLink) return;
     paintArchives(d);
-    dmLink.dataset.duty = d.config?.on ? (['blocked','paused'].includes(d.status) ? 'blocked' : 'on') : 'off';
-    let tag = dmLink.querySelector('em');
-    if (!tag) { tag = document.createElement('em'); dmLink.append(tag); }
-    tag.textContent = d.config?.on ? (d.status === 'paused' ? '已接管' : d.status === 'blocked' ? '等你' : '值班中') : '';
+    const status = d.config?.on ? d.status : 'off';
+    const previous = dmLink.dataset.duty;
+    dmLink.dataset.duty = status;
+    dutyTag.textContent = (d.config?.on && d.config.dry_run ? '演练 · ' : '') + (dutyLabels[status] || '状态未知');
+    if (previous && previous !== status) window.kuploMotion?.arrive(dutyTag);
+  }, error() {
+    dmLink.dataset.duty = 'error';
+    dutyTag.textContent = '未连接';
   }});
   window.creatoropsRefreshNeeds = () => needs.refresh();
 

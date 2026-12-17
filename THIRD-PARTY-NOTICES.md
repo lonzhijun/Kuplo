@@ -37,3 +37,9 @@ Kuplo 自身以 MIT 许可发布，见 [LICENSE](LICENSE)。本文件列出 `Kup
 | Instrument Serif / Instrument Sans / IBM Plex Mono | SIL OFL 1.1 | `Agentcore/console/static/fonts/LICENSE-OFL-1.1.txt` |
 
 字体的使用说明与来源见同目录 `NOTICE.txt`。MiSans 的许可允许把字体嵌入应用，但不允许再分发字体软件本身，因此 `Agentcore/console/static/fonts/MiSans-*.woff2` 不入库：构建桌面版前从 https://hyperos.mi.com/font/en/ 下载后放进该目录，缺失时界面回退到系统字体。
+
+## LangBot
+
+- 来源：[LangBot SessionManager](https://github.com/langbot-app/LangBot/blob/6684a91279d3a0ed00ac765539624e9ac3a5199e/src/langbot/pkg/provider/session/sessionmgr.py#L451-L493)，LangBot contributors，Apache License 2.0。
+- Kuplo 将历史裁剪改为处理私信字典、保留完整未回复消息并使用独立档案。见 Agentcore/console/duty_bot.py。
+- 完整许可随包保存在 Agentcore/templates/LangBot-LICENSE。

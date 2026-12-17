@@ -1,0 +1,63 @@
+.bots-main {
+  --ink:light-dark(#252620,#eeeee8);
+  display:flex; flex-direction:column; height:100dvh; padding:0 clamp(22px,4vw,60px);
+  color:var(--ink); font:14px/1.55 var(--sans);
+}
+.bots-header,.bot-top,.bot-actions,#bot-list,#bot-list a,.bot-feedback,#bot-ideas {
+  display:flex; align-items:center; gap:12px;
+}
+.bots-header { padding:24px 0 18px; gap:22px; border-bottom:1px solid var(--line); }
+.bots-header h1 { margin:0; font:600 28px/1.2 var(--serif); }
+#bot-list { flex:1; gap:6px; overflow-x:auto; padding:3px; scrollbar-width:thin; }
+#bot-list a { padding:6px 12px; gap:8px; border-radius:24px; min-width:0; flex:none; color:var(--text-2); }
+#bot-list a:hover,#bot-ideas button:hover { background:var(--surface-2); }
+#bot-list a[aria-current] { background:var(--surface-2); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line); font-weight:550; }
+#bot-list img { width:24px; height:24px; border-radius:50%; }
+#bot-list span,.bot-top strong { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:190px; }
+#edit-bot { flex:none; }
+#bot-chat { flex:1; display:flex; flex-direction:column; min-height:0; padding-bottom:clamp(20px,4vh,46px); }
+.bot-top,.bot-actions { justify-content:space-between; }
+.bot-top { min-height:50px; gap:8px; color:var(--text-2); font-size:13px; }
+.bot-top > div { min-width:0; display:flex; align-items:center; gap:10px; }
+.bot-top strong { font-weight:500; }
+#bot-status { color:var(--text-3); white-space:nowrap; }
+#bot-open { flex:none; }
+.bot-center { margin:auto; display:grid; justify-items:center; text-align:center; gap:14px; }
+.bot-center img { height:clamp(80px,16vh,152px); max-width:100%; }
+.bot-center h2 { margin:0; font:500 clamp(24px,3vw,36px)/1.35 var(--serif); overflow-wrap:anywhere; }
+#bot-welcome { margin:auto auto 26px; }
+#bot-chat.has-messages :is(#bot-welcome,#bot-ideas), #bot-chat:not(.has-messages) #bot-log { display:none; }
+#bot-log,#bot-compose,.bot-feedback,#bot-ideas { width:min(100%,740px); margin-inline:auto; }
+#bot-log { flex:1; min-height:80px; overflow:auto; overscroll-behavior:contain; padding:16px 6px; scrollbar-width:thin; }
+.bot-line { display:flex; margin:0 0 24px; font:15px/1.75 var(--sans); white-space:pre-wrap; overflow-wrap:anywhere; }
+.bot-line[data-side=me] { justify-content:flex-end; }
+.bot-line[data-side=me] span { padding:10px 16px; background:var(--surface-2); border-radius:20px 20px 5px 20px; max-width:88%; }
+.bot-line[data-side=bot]::before { content:''; width:32px; height:32px; flex:none; background:url('/static/art/assistant-avatar.png') center/contain no-repeat; margin-right:14px; }
+#bot-compose { padding:16px 16px 12px 20px; border-radius:23px; background:var(--surface); box-shadow:var(--shadow-composer); border:1px solid var(--line); }
+#bot-compose:focus-within { border-color:var(--line-strong); }
+#bot-compose textarea { display:block; width:100%; border:none; padding:0; resize:none; outline:none; background:transparent; box-shadow:none; font:16px/1.6 var(--sans); color:var(--ink); }
+.bot-actions { margin-top:8px; color:var(--text-2); font-size:13px; }
+#bot-submit { width:36px; height:36px; border-radius:50%; background:var(--ink); color:var(--surface); display:grid; place-items:center; }
+#bot-submit svg { width:20px; height:20px; stroke-width:2; }
+.bot-feedback { justify-content:center; font-size:13px; color:var(--text-2); margin-top:8px; }
+#bot-ideas { margin-block:12px auto; justify-content:center; flex-wrap:wrap; gap:8px; padding-bottom:9vh; }
+#bot-ideas button { font-size:13px; padding:8px 14px; border-radius:22px; border:1px solid var(--line); color:var(--text-2); background:var(--surface); }
+#bot-dialog { width:min(500px,calc(100vw - 32px)); }
+#bot-form .ap-form,#bot-form label { display:grid; gap:8px; }
+#bot-form .ap-form { padding:20px 24px; }
+#bot-form .hint { color:var(--text-2); font-size:13px; margin:0 0 10px; }
+#bot-error { color:var(--red); }
+@media(max-width:860px) { .standalone .bots-main { height:calc(100dvh - 52px); } }
+@media(max-width:620px) {
+  .bots-main { padding-inline:16px; }
+  .bots-header { flex-wrap:wrap; gap:10px; padding:14px 0 8px; justify-content:space-between; }
+  #bot-list { order:3; flex-basis:100%; }
+  .bot-top { min-height:42px; font-size:12px; }
+  .bot-center img { height:98px; }
+  #bot-ideas { padding-bottom:0; }
+  #bot-ideas button { padding:7px 10px; }
+}
+@media(max-height:620px) {
+  #bot-welcome img { display:none; }
+  #bot-ideas { padding-bottom:0; }
+}

@@ -2,14 +2,14 @@
    until its replacement has loaded: no blank frame and no polling leaks. */
 (() => {
   const host = document.querySelector('#app-content');
-  const paths = new Set(['/', '/overview', '/rules', '/autopilot', '/discovery',
+  const paths = new Set(['/', '/overview', '/rules', '/autopilot', '/bots', '/discovery',
     '/static/web.html', '/static/index.html', '/static/rules.html',
-    '/static/autopilot.html', '/static/discovery.html', '/static/workbench.html']);
+    '/static/autopilot.html', '/static/bots.html', '/static/discovery.html', '/static/workbench.html']);
   const local = value => { const u = new URL(value, location.href); return u.origin === location.origin && paths.has(u.pathname) ? u : null; };
   const view = url => {
     const u = new URL(url, location.href);
     return u.pathname.includes('workbench') ? u.searchParams.get('view') || 'library'
-      : ({'/':'home','/static/web.html':'home','/autopilot':'monitor','/static/autopilot.html':'monitor',
+      : ({'/':'home','/static/web.html':'home','/bots':'bots','/static/bots.html':'bots','/autopilot':'monitor','/static/autopilot.html':'monitor',
           '/rules':'rules','/static/rules.html':'rules','/discovery':'discovery','/static/discovery.html':'discovery',
           '/overview':'dashboard','/static/index.html':'dashboard'}[u.pathname] || 'home');
   };
@@ -108,9 +108,11 @@
     // Let decorative assets finish independently of navigation.
     for (const img of doc.images) img.decoding='async';
     if (own !== serial) return;
+    const switching = Boolean(active);
     active?.remove(); active = frame; pending = null;
     frame.classList.remove('app-frame-pending'); frame.removeAttribute('aria-hidden'); frame.inert = false;
     host.removeAttribute('aria-busy');
+    if (switching) window.kuploMotion?.page(frame, traversal === undefined ? 0 : Math.sign(traversal - cursor));
     const committed = local(frame.contentWindow.location.href) || url;
     commit(committed, {replace, pop, traversal});
     document.title = doc.title; syncRail();

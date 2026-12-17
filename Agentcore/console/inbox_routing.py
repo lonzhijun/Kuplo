@@ -59,15 +59,62 @@ def fair_jobs(jobs, last_channel=None):
             if buckets[channel]:result.append(buckets[channel].pop(0))
     return result
 
+DIRECTIONS = {'incoming', 'outgoing', 'unknown'}
+INCOMING_SENDERS = {'incoming', 'them', 'creator', 'peer', 'inbound'}
+OUTGOING_SENDERS = {'outgoing', 'me', 'studio', 'us', 'self', 'outbound'}
+MEDIA_KINDS = {'image': '图片', 'video': '视频', 'file': '文件', 'sticker': '贴纸', 'media': '附件', 'attachment': '附件'}
+
+
+def message_direction(message):
+    """Who sent one visible message. Anything unclear stays unknown.
+
+    A missing or unfamiliar marker is never treated as the other side: the
+    caller must pass dir/from, or the message is not eligible for a reply."""
+    if not isinstance(message, dict):
+        return 'unknown'
+    explicit = str(message.get('dir') or message.get('direction') or '').strip().lower()
+    if explicit in DIRECTIONS:
+        return explicit
+    sender = str(message.get('from') or '').strip().lower()
+    if sender in OUTGOING_SENDERS:
+        return 'outgoing'
+    if sender in INCOMING_SENDERS:
+        return 'incoming'
+    return 'unknown'
+
+
+def tail_message(messages):
+    """Last message a person can answer; system notices never own the tail."""
+    for message in reversed(messages or []):
+        if isinstance(message, dict) and str(message.get('kind') or '') not in {'system', 'deleted'}:
+            return message
+    return None
+
+
 def bounded_messages(messages, budget=12000):
-    result=[]
-    for m in reversed(messages[-40:]):
-        if not isinstance(m,dict) or not m.get('text'):continue
-        text=str(m['text'])[:min(2000,budget)]
-        if not text:break
-        mine=m.get('from') in {'me','studio','us','self'}
-        name=str(m.get('name') or m.get('sender') or '').strip()[:80]
-        result.append({'from':'me' if mine else 'them','text':text,**({'name':name} if name and not mine else {}),**({'at':str(m['at'])[:80]} if m.get('at') else {})})
-        budget-=len(text)
-        if budget<=0:break
+    result = []
+    for message in reversed(messages[-40:]):
+        if not isinstance(message, dict):
+            continue
+        kind = str(message.get('kind') or 'text').strip().lower()
+        if kind in {'system', 'deleted'}:
+            continue
+        text = str(message.get('text') or '')[:min(2000, budget)]
+        if not text and kind in MEDIA_KINDS:
+            text = f'[{MEDIA_KINDS[kind]}]'
+        if not text:
+            continue
+        direction = message_direction(message)
+        name = str(message.get('name') or message.get('sender') or '').strip()[:80]
+        item = {'from': {'incoming': 'them', 'outgoing': 'me'}.get(direction, 'unknown'), 'dir': direction, 'text': text}
+        if kind != 'text':
+            item['kind'] = kind
+        if name and direction != 'outgoing':
+            item['name'] = name
+        if message.get('at'):
+            item['at'] = str(message['at'])[:80]
+        result.append(item)
+        budget -= len(text)
+        if budget <= 0:
+            break
     return list(reversed(result))

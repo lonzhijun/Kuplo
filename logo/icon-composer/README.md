@@ -1,20 +1,13 @@
-# Icon Composer 专用素材
+# Kuplo 图标
 
-Xcode 26 的 Icon Composer 对导入的 SVG 比浏览器苛刻，这份目录里的文件是专门为它做的：
-方形 1024 画板、没有 `<g transform>`、不用 `fill-rule="evenodd"`、没有带孔洞的路径。
+用 Icon Composer 打开 [kuplo.icon](../kuplo.icon) 即可查看当前猫头标志。白色底板上的
+`Assets/kuplo-cat.png` 居中显示，缩放为 84%。在仓库根目录运行
+`python3 logo/render_app_assets.py` 可从同一份猫头原画同步生成该图层和应用图标。
+开发版与正式版打包时都读取 `Agentcore/console/static/art/kuplo-icon.png`。
 
-## 定稿的 Icon Composer 工程
+## 旧版人形素材
 
-`logo/kuplo.icon/` 是最终确定的那份工程，可直接用 Icon Composer 打开：
-
-- 背景：`fill: solid "extended-gray:1.0,1.0"`，即白色底板，圆角交给系统裁
-- 人物层：`Assets/mascot-layer-mono-halo.svg`（单色线稿 + 白描边）
-- 位置：`translation-in-points: [-36, -0.49]`，缩放 1（人物层左移 36/1024，右侧留白更多）
-- 阴影：`neutral`，不透明度 0.5；`translucency` 开关 0.3（macOS 26 玻璃质感）
-- 只导出 macOS Squares / shared
-
-`mascot-layer-halo.svg`、`mascot-layer-mono-halo.svg` 就是工程里用到的那两份（白描边 24/1024）。
-应用侧（favicon、AppIcon）用的也是这个组合，见 [../README.md](../README.md) 的「应用里的品牌素材」。
+本目录下的 SVG 和 PNG 保留供旧版设计参考。以下说明仅适用于这些历史素材。
 
 ## 怎么用
 

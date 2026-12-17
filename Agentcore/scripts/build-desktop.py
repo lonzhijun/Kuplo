@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import sys
 
+from app_icon import build_app_icon
 from runtime_package import copy_runtime
 
 CORE = Path(__file__).resolve().parents[1]
@@ -38,10 +39,12 @@ def main():
     parser.add_argument('--python', required=True, type=Path, help='Relocatable python3 executable (python-build-standalone)')
     parser.add_argument('--node', type=Path, default=Path(shutil.which('node') or 'node'))
     parser.add_argument('--output', type=Path, default=CORE / 'dist/Kuplo.app')
-    parser.add_argument('--version', default='0.1.0')
+    parser.add_argument('--version', default=(CORE.parent / 'VERSION').read_text().strip())
     parser.add_argument('--zip', action='store_true')
     parser.add_argument('--dmg', action='store_true')
     args = parser.parse_args()
+    if args.output == CORE / 'dist/Kuplo.app':
+        print('note: 日常开发请用 scripts/dev-app.py；正式发布请用 scripts/release.py（产物进 dist/releases/）', file=sys.stderr)
     if sys.platform != 'darwin':
         parser.error('macOS desktop builds require macOS and Xcode command-line tools')
     python = args.python.resolve()
@@ -89,14 +92,7 @@ def main():
         shutil.copy2(node, resources / 'bin/node')
         shutil.copy2(CORE.parent / 'LICENSE', resources / 'LICENSE')
         shutil.copy2(CORE.parent / 'THIRD-PARTY-NOTICES.md', resources / 'THIRD-PARTY-NOTICES.md')
-        # App icon from the 1024 Icon Composer export (logo/render_app_assets.py).
-        iconset = Path(temporary) / 'AppIcon.iconset'
-        iconset.mkdir()
-        for size in (16, 32, 128, 256, 512):
-            for scale in (1, 2):
-                filename = f'icon_{size}x{size}' + ('@2x' if scale == 2 else '') + '.png'
-                subprocess.run(['sips', '-z', str(size * scale), str(size * scale), str(CORE / 'console/static/art/kuplo-icon.png'), '--out', str(iconset / filename)], check=True, stdout=subprocess.DEVNULL)
-        run('iconutil', '-c', 'icns', iconset, '-o', resources / 'AppIcon.icns')
+        build_app_icon(temporary, resources)
         info = {'CFBundleIdentifier':'com.kuplo.desktop', 'CFBundleExecutable':'Kuplo',
                 'CFBundleName':'Kuplo', 'CFBundleDisplayName':'Kuplo', 'CFBundlePackageType':'APPL',
                 'CFBundleShortVersionString':args.version, 'CFBundleVersion':'1',

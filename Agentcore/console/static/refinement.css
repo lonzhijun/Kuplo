@@ -109,7 +109,7 @@ body:not(.has-conversation) .composer-dock { margin-top: 28px; }
 .ui-chat-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px; }
 /* Brand and navigation share the same left/right alignment guides. */
 .ui-rail-head { height: 60px;  }
-.ui-brand { height: 40px; gap: 0; padding: 0 10px; margin-left: 0; font: 900 22px/1 var(--sans); letter-spacing: -.4px; cursor: default; }
+.ui-brand { height: 40px; gap: 7px; padding: 0 10px; margin-left: 0; font: 900 22px/1 var(--sans); letter-spacing: -.4px; cursor: default; }
 .ui-brand:hover { background: transparent; }
 .ui-brand .ui-mark, .ui-menu-btn .ui-mark { width: 36px; height: 36px; }
 .ui-menu-btn > a { font: 700 25px/1 Georgia, 'Times New Roman', serif; letter-spacing: -.8px; }
@@ -432,6 +432,27 @@ body.embed :is(button, a, label, summary, h1, .tabs) {
 
 /* Trailing controls (keycap, count, search, 更多, settings) all end on x 231. */
 .ui-nav .ui-new, .ui-nav .ui-needs { padding-right: 8px; }
+.ui-rail .ui-brand .ui-mark {width:31px;height:31px}
+.ui-rail .ui-nav {--nav-blue:light-dark(#2757ac,#aac7ff);gap:3px}
+.ui-rail .ui-nav a {height:35px;font-weight:500}
+.ui-rail .ui-nav a[aria-current=page] {
+  background:color-mix(in srgb,var(--nav-blue) 11%,transparent);
+  color:var(--nav-blue);font-weight:600
+}
+.ui-rail .ui-nav a[aria-current=page] svg {color:inherit}
+.ui-rail .ui-new {
+  height:38px;margin-bottom:5px;background:var(--surface);
+  box-shadow:inset 0 0 0 1px var(--line),0 2px 4px #203d7008;
+}
+.ui-rail .ui-new svg {color:var(--nav-blue)}
+.ui-rail .ui-new:hover {background:var(--fill-hover)}
+.ui-rail .ui-nav em {color:var(--text-2)}
+.ui-rail .ui-nav a:is([data-duty=working],[data-duty=watching]) em {color:var(--green)}
+.ui-rail .ui-nav a:is([data-duty=paused],[data-duty=blocked],[data-duty=error]) em {color:var(--amber)}
+@media(max-height:660px) {
+  .ui-rail .ui-nav {gap:2px}
+  .ui-rail .ui-nav a,.ui-rail .ui-new {height:32px;margin-bottom:0}
+}
 /* The directory's inbox marks start on the page's content edge, like the search box above. */
 #dossier-channels { margin-left: -6px; }
 
@@ -464,3 +485,33 @@ body.embed :is(button, a, label, summary, h1, .tabs) {
 .ui-archive { padding: 6px 10px; }
 #rail-archives .platform-switcher { padding: 2px 0 4px 4px; }
 .ui-archive-tools { padding-left: 0; }
+
+/* Keep the centre clear. Only the dots carry colour. */
+body[data-view], body:has(.wb-main) {
+  isolation:isolate;
+  min-height:100vh;
+}
+:is(body[data-view],body:has(.wb-main))::before,
+.rules-card footer::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:-1;
+  --dots:radial-gradient(circle,#000 .8px,transparent 1.1px) 0 0 / 18px 18px;
+  -webkit-mask:var(--dots);
+  mask:var(--dots);
+  background:linear-gradient(90deg,#e8b32e55,transparent 26%,transparent 74%,#538de155);
+  left:var(--dot-offset,0px);
+}
+@media(min-width:861px) {
+  .shell body {--dot-offset:var(--rail)}
+  .shell.rail-collapsed body {--dot-offset:var(--rail-collapsed)}
+}
+
+/* The embedded page starts at y=0 below the transparent native toolbar. */
+.kuplo-desktop body:has(> #app-content) {background:var(--bg)}
+.kuplo-desktop body:has(> #app-content)::before {
+  -webkit-mask-position:0 var(--desktop-toolbar-height);
+  mask-position:0 var(--desktop-toolbar-height);
+}

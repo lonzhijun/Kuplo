@@ -47,15 +47,18 @@ python3 Agentcore/scripts/install-desktop.py --migrate-from "$PWD/Agentcore"
 
 需要 macOS、Xcode 命令行工具、Node.js 24.9+，以及可搬移的 python-build-standalone Python 3.11+。
 
+日常开发不需要写正式版本：`Agentcore/scripts/dev-app.py` 只组装一次固定的 `Agentcore/.dev/Kuplo Dev.app`（或 `/Applications/Kuplo Dev.app`），它直接加载源码并监听改动，数据在 `~/.KuploDev/`。改 Python 会自动重启服务，改页面前端会自动刷新；只有改 `desktop/Kuplo.swift` 或启动器本身时才需要重新运行一次脚本。详见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
+发布新版本时才做完整生产构建，且只在明确要求发布时执行：
+
 ```sh
 npm install --prefix Agentcore/runtime @deepseek-ai/dsh@0.2.2-rc.1
 npm ci --prefix Agentcore/browser
 pip install dmgbuild  # 可选：需要带背景和图标布局的 DMG
-python3 Agentcore/scripts/build-desktop.py --python /path/to/standalone/bin/python3 --zip --dmg
-python3 Agentcore/scripts/desktop-smoke.py Agentcore/dist/Kuplo.app
+python3 Agentcore/scripts/release.py --version 0.2.26   --python /Applications/Kuplo.app/Contents/Resources/python/bin/python3
 ```
 
-构建输出 `Agentcore/dist/Kuplo.app`、ZIP、DMG 和各自的 SHA-256 校验文件。构建只选择程序模块与资源，不复制源码目录中的用户资料或凭证。
+`release.py` 调用底层的 `build-desktop.py`，把产物放进 `Agentcore/dist/releases/<version>/`，执行桌面冒烟测试并记录 `release.json`（含每个产物的 SHA-256），不会覆盖已存在的版本。构建只选择程序模块与资源，不复制源码目录中的用户资料或凭证。历史产物可用 `python3 Agentcore/scripts/dist-report.py` 只读盘点。
 
 DMG 的窗口背景由 `Agentcore/scripts/dmg/make-background.py` 生成（`background.png` 与 2 倍图），布局写在 `Agentcore/scripts/dmg/settings.py`，通过 dmgbuild 应用。没装 dmgbuild 时 `--dmg` 退回无背景的朴素磁盘映像。
 

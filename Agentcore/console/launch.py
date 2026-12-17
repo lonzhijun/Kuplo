@@ -4,8 +4,43 @@ import fcntl
 import os
 from pathlib import Path
 import signal
+import sys
+import threading
+import time
 
 from app_home import home_path, prepare
+
+
+def _sources(core):
+    """Python modules whose edits should restart the service during development."""
+    for root in (core / "console", core / "lib"):
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*.py"):
+            if "__pycache__" in path.parts or "tests" in path.parts:
+                continue
+            yield path
+
+
+def _watch(core):
+    """Dev only: re-exec the service when source changes, keeping this PID run alive."""
+    seen = {path: path.stat().st_mtime_ns for path in _sources(core)}
+    while True:
+        time.sleep(0.4)
+        changed = None
+        for path in _sources(core):
+            try:
+                stamp = path.stat().st_mtime_ns
+            except OSError:
+                continue
+            if seen.get(path) != stamp and changed is None:
+                changed = path
+            seen[path] = stamp
+        if changed is None:
+            continue
+        time.sleep(0.25)
+        print(f"\n[dev] 源码已更新：{changed.name}，重启服务…", flush=True)
+        os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())] + sys.argv[1:])
 
 
 def main():
@@ -24,6 +59,9 @@ def main():
         def stop(signum, frame):
             raise KeyboardInterrupt
         signal.signal(signal.SIGTERM, stop)
+        if os.environ.get("KUPLO_DEV") == "1":
+            print("[dev] 监听源码变化，保存后自动重启服务", flush=True)
+            threading.Thread(target=_watch, args=(Path(__file__).resolve().parents[1],), daemon=True).start()
         try:
             import server
             server.main()

@@ -6,8 +6,8 @@
 .rules-card h2 { padding: 32px 0 4px; font-size: 15px; font-weight: 600; }
 .rules-card h2 + .field, .rules-card h2 + label.field { padding-top: 8px; }
 .rules-card h2:first-child { padding-top: 16px; }
-/* The save bar stays in reach at the bottom of the viewport. */
-.rules-card footer { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 12px;  margin-top: 8px; border-top: 1px solid var(--line); background: var(--bg); }
+/* Clip the viewport-aligned dots to the sticky bar so fields scroll behind it. */
+.rules-card footer { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 12px;  margin-top: 8px; border-top: 1px solid var(--line); background: var(--bg); clip-path: inset(0); }
 .field { display: grid; gap: 6px; padding: 12px 0; }
 .field > span { color: var(--text); font-size: 14px; font-weight: 500; }
 .field > small, .hint { color: var(--text-3); font-size: 13px; }
@@ -115,4 +115,38 @@ ul.list-edit li::before { justify-self: center; margin: 0; }
 @media (max-width: 760px) {
   .list-edit { padding: 4px 8px; }
   .list-edit li { padding-left: 0; }
+}
+
+.rules {--rule-blue:light-dark(#2757ac,#a6c5ff)}
+.rules .rules-head {justify-content:flex-start;flex-wrap:nowrap;gap:20px;margin-bottom:22px}
+.rules-head img {object-fit:contain}
+.rules-head p,#goal-form small {color:var(--text-2)}
+.rules-tabs button[aria-pressed=true],#goal-form [data-add] {color:var(--rule-blue)}
+#goal-form .field {padding:16px 0;min-width:0}
+#goal-form textarea {min-height:72px}
+#goal-form :is(textarea,.list-edit) {margin-top:0;border-radius:12px}
+#goal-form .list-edit {background:var(--surface);border:1px solid var(--line-strong)}
+#goal-form .list-edit:focus-within,#goal-form textarea:focus {box-shadow:0 0 0 1px var(--rule-blue)}
+#goal-form .list-edit li:focus-within {background:transparent}
+#stages li::before {border-radius:50%;background:color-mix(in srgb,var(--rule-blue) 10%,transparent);color:var(--rule-blue);line-height:24px}
+#handoff li::before {background:var(--amber);width:7px;height:7px}
+#goal-form footer {flex-wrap:wrap;gap:8px 12px}
+#goal-summary {margin-right:auto;color:var(--text-2);font-size:13px}
+#goal-summary.dirty {color:var(--amber)}
+#goal-saved.save-error {color:var(--red)}
+#goal-form :is(input,textarea)::placeholder {color:var(--text-3)}
+#goal-form .wb-primary {background:var(--rule-blue);color:var(--surface)}
+@media(min-width:761px) {
+  #goal-form .field {grid-template-columns:minmax(168px,26%) minmax(0,1fr);grid-template-rows:auto 1fr;gap:6px 24px}
+  #goal-form .field > small {margin:0}
+  #goal-form .field > :is(textarea,.list-edit) {grid-column:2;grid-row:1/3;margin:0}
+  #goal-form .field > [data-add] {grid-column:2;grid-row:3;padding-left:0}
+  #goal-form .field:has(.list-edit:empty) > [data-add] {grid-row:1/3}
+}
+@media(max-width:760px) {
+  .rules .rules-head {gap:12px}
+  .rules-head img {width:56px;height:56px}
+  #goal-form footer {padding-right:62px}
+  #goal-summary {flex-basis:100%}
+  #stages li::before {line-height:18px}
 }

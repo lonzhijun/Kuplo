@@ -8,7 +8,7 @@ from pathlib import Path
 import urllib.request
 from urllib.parse import urlparse
 
-ROUTES={'brand':'/api/config','document':'/api/doc','shortlist':'/api/creators/shortlist-batch',
+ROUTES={'research':'/api/research','research-status':'/api/research/status','research-cancel':'/api/research/cancel','brand':'/api/config','document':'/api/doc','shortlist':'/api/creators/shortlist-batch',
         'review':'/api/outreach/inbox','search':'/api/discovery','context':'/api/workspace',
         'creators':'/api/creators?export=1','reviews':'/api/outreach/reviews',
         'browser-status':'/api/browser','browser-start':'/api/browser/start','browser':'/api/browser/command',

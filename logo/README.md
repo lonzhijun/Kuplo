@@ -1,4 +1,16 @@
-# 客服形象 Logo（路径版 SVG）
+# 库宝
+
+单独出镜的库宝使用手绘猫咪。原画帧存放在 `logo/frames/`，每条 WebP 横排三帧，静态标志单独使用透明猫头原画 `mark.webp`。
+运行 `node logo/kupo.mjs` 将帧带、裁切范围和切帧时序打包为独立 SVG，沿用原来的场景文件名。
+系统启用减少动态效果时只显示静帧。私信长桌的猫狗共用图集位于
+`Agentcore/console/static/art/kupo/pets/`，由私信页面直接按行切帧。单工位由猫咪值班。
+
+运行 `python3 logo/render_app_assets.py` 可同时更新 SVG、侧栏标志、网页图标和
+macOS 图标源文件和 Icon Composer 的猫头图层。需要 Node、Chrome 和 Pillow。使用 `--preview DIR` 单独预览。
+开发版与正式版均从同一份 PNG 构建应用图标。原始圆球设计保留在
+`Agentcore/console/static/art/kuplo-logo-v3.png`。
+
+# 旧版客服形象 Logo（路径版 SVG）
 
 由 `source.webp`（AI 生图）转成的纯路径矢量图：没有 `<image>`、没有位图、没有滤镜，
 每个色块都是一条闭合 `path`，可直接改色、改点、无限放大。
@@ -15,8 +27,7 @@
 | `preview-sheet.png` | 一览图：主版、单色版、图标版、256/128/64/32px 缩小 |
 | `preview-white.png` / `preview-transparent.png` | 白底 / 透明底预览 |
 | `preview-icon.png` / `preview-mono.png` | 图标与单色版预览 |
-| `preview-app-icon.png` | 应用里实际用到的四份素材和各自尺寸一览 |
-| `render_app_assets.py` | 从本目录矢量图生成 App 用的 logo / 头像 / favicon / app icon，见下文 |
+| `preview-app-icon.png` | 旧版应用的四份素材和尺寸一览 |
 | `build_logo.py`, `fitcurve.py` | 从 `source.webp` 重新生成的脚本（可复现） |
 | `source.webp` | 原始 AI 生图，仅作溯源 |
 | `icon-composer/` | Icon Composer（Xcode 26）专用方形素材，见其中的 README |
@@ -43,27 +54,6 @@
 `logo/mascot-logo*.svg` 是紧贴内容的非方形画板（`759×844`），浏览器没问题，但图标工具容易算错边界。
 `logo/icon-composer/` 里是同一张图的方形 1024 版本：变换已烘进坐标、不用 evenodd、
 `mascot-layer.svg` 连孔洞都没有。导入步骤见 [icon-composer/README.md](icon-composer/README.md)。
-
-## 应用里的品牌素材
-
-应用（`Agentcore/console/static/art/`）里的 logo、小值班长头像、favicon、app icon 都由
-`logo/render_app_assets.py` 从本目录的矢量图生成，改完矢量图跑一次即可：
-
-```bash
-python3 logo/render_app_assets.py                                # 写入 Agentcore/console/static/art
-python3 logo/render_app_assets.py --preview /tmp/kuplo-assets    # 另外导一份预览
-```
-
-| 输出 | 尺寸 | 用的素材 | 用在哪 |
-| --- | --- | --- | --- |
-| `kuplo-mark.png` | 512 | 彩色版 + `*-halo` 白描边 | 侧栏收起后的顶栏、消息作者行、引导页头部（深色主题靠白描边保住轮廓） |
-| `assistant-avatar.png` | 512 | 同上 | 小值班长悬浮入口（56px 圆形按钮里 44px 的头像，CSS 里做了水平镜像） |
-| `kuplo-favicon.png` | 64 | 单色版 + halo，4× 超采样后缩小 | 每个页面的 favicon |
-| `kuplo-icon.png` | 1024 | 单色版 + halo + 白色圆角底板 | `scripts/build-desktop.py` 生成 `AppIcon.icns` 的源图 |
-
-app icon 与 `logo/kuplo.icon/`（Icon Composer 工程）对齐：白色底板 `#ffffff`、圆角 185.4/1024、
-人物层左移 36/1024，带一层柔和投影。`scripts/build-desktop.py` 用 `sips` 从这张 1024 图
-生成 16/32/128/256/512 的 iconset，再 `iconutil -c icns`。
 
 ## 结构
 

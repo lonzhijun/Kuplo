@@ -6,6 +6,7 @@
   const busyStates = ['running','waiting','stopping'];
   const task = window.creatoropsTask;
   const input = $('#web-brief');
+  const homePlaceholder = input.placeholder;
   let current = null, timer = null, sending = false, loading = false, version = 0;
   let messageSignature = '', requestSignature = '', stepSignature = '', draftSignature = '';
   let selectedStep = null, selectedRunKey = null, computerPinned = null;
@@ -45,15 +46,16 @@
     if (a.raw) return String(a.raw);
     return Object.keys(a).length ? JSON.stringify(a, null, 2) : '（没有参数）';
   };
-  const stepState = (t, busy) => t.status === 'done' ? 'done' : t.status === 'error' ? 'error' : busy ? 'running' : 'stopped';
-  const stateLabel = {done:'完成', error:'失败', running:'进行中', stopped:'已结束'};
+  const stepState = (t, busy) => t.status === 'done' ? 'done' : t.status === 'error' ? 'error' : busy ? (t.id && current?.pending?.callId === t.id ? 'waiting' : 'running') : 'stopped';
+  const stateLabel = {done:'完成', error:'失败', running:'进行中', waiting:'等待确认', stopped:'已结束'};
   const stateIcon = {done:'M5 12.5l4.5 4.5L19 7.5', error:'M7 7l10 10 M17 7L7 17', running:'', stopped:'M8 12h8'};
 
   const activity=window.creatoropsActivity;
   const openReceipts=new Set();
   const processList=(tools,scope='active')=>`<ol>${tools.map((t,i)=>{
     const state=stepState(t,scope==='active'&&busyStates.includes(current?.status));
-    return `<li><button type="button" data-step="${i}" data-scope="${esc(scope)}"><span class="step-tool">${svg(toolIcons[t.name]||toolIcons.bash)}${esc(toolNames[t.name]||t.name)}</span><span class="step-text">${esc(stepSummary(t))}</span><small>${t.duration_ms?activity.duration(t.duration_ms/1000):esc(stateLabel[state])}</small></button></li>`;
+    const duration = t.duration_ms == null ? '' : ' · ' + activity.duration(t.duration_ms/1000);
+    return `<li data-state="${state}"><button type="button" data-step="${i}" data-scope="${esc(scope)}"><span class="step-tool">${svg(toolIcons[t.name]||toolIcons.bash)}${esc(toolNames[t.name]||t.name)}</span><span class="step-text">${esc(stepSummary(t))}</span><small>${stateLabel[state]}${duration}</small></button></li>`;
   }).join('')}</ol>`;
   function bindProcess(host){
     host.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
@@ -62,35 +64,67 @@
     });
     host.querySelectorAll('details[data-receipt]').forEach(d=>{
       d.addEventListener('toggle',()=>{if(d.open)openReceipts.add(d.dataset.receipt);else openReceipts.delete(d.dataset.receipt);});
-      d.querySelector('[data-fold]')?.addEventListener('click',()=>{d.open=false;openReceipts.delete(d.dataset.receipt);d.querySelector('summary').focus();});
     });
   }
-  function receiptHTML(run){
-    const key=run.turn_id||String(run.timing?.started_at||'legacy'),view=activity.describe(run);
-    return `<details class="turn-receipt" data-receipt="${esc(key)}" ${openReceipts.has(key)?'open':''}><summary><img src="/static/art/assistant-thumbs-up.png" alt="" width="28" height="28"><span>${esc(view.label)}</span>${run.timing?.total_ms!=null?`<small>用时 ${activity.duration(view.elapsed)}</small>`:''}${svg('m9 5 7 7-7 7')}</summary><div class="receipt-process">${run.tools?.length?processList(run.tools,key):'<p>这轮直接完成了回复，没有调用工具。</p>'}<button type="button" class="process-fold" data-fold>收起执行过程 ↑</button></div></details>`;
+  const chevron = svg('m9 5 7 7-7 7');
+  const stepCount = tools => tools?.length ? `${tools.length} 步操作` : '';
+  function receiptHTML(run, showAvatar) {
+    const key = run.turn_id || String(run.timing?.started_at || 'legacy');
+    const state = run.status === 'error' ? 'error' : run.status === 'stopped' ? 'stopped' : 'done';
+    const view = activity.describe(run);
+    const duration = run.timing?.total_ms == null ? '' : activity.duration(run.timing.total_ms / 1000);
+    const portrait = showAvatar ? `<img src="/static/art/kupo/${state}.svg" width="36" height="32" alt="">` : '';
+    const label = `${portrait}<span class="outcome-icon">${svg(stateIcon[state])}</span>
+      <span>${esc(view.label)}</span><small>${[stepCount(run.tools), duration].filter(Boolean).join(' · ')}</small>`;
+    if (!run.tools?.length) return `<div class="turn-result" data-state="${state}">${label}</div>`;
+    return `<details class="turn-receipt" data-state="${state}" data-receipt="${esc(key)}" ${openReceipts.has(key)?'open':''}>
+      <summary class="turn-result">${label}${chevron}</summary>
+      <div class="receipt-process">${processList(run.tools,key)}</div></details>`;
   }
-  function renderSteps(data){
-    const box=$('#chat-steps'),active=busyStates.includes(data.status);
-    box.hidden=!active;if(!active){box.replaceChildren();return;}
-    const key=JSON.stringify([data.turn_id,data.status,data.browser_handoff,data.tools]);
-    if(key!==stepSignature){
-      const open=box.querySelector('details')?.open||false;stepSignature=key;
-      box.innerHTML=`<details class="live-process" ${open?'open':''}><summary><span class="thinking-word" data-live-label></span><small data-live-time></small></summary><div class="receipt-process">${data.tools?.length?processList(data.tools):'<p>正在整理你的要求，工具记录会显示在这里。</p>'}<button type="button" class="process-fold" data-fold-live>收起执行过程 ↑</button></div></details><p class="activity-estimate" data-estimate></p>`;
-      box.querySelector('[data-fold-live]').onclick=()=>{const d=box.querySelector('details');d.open=false;d.querySelector('summary').focus();};
-      bindProcess(box);
+  function renderSteps(data) {
+    const box = $('#chat-steps');
+    box.hidden = !busyStates.includes(data.status);
+    if (box.hidden) {
+      box.replaceChildren();
+      stepSignature = '';
+      return;
     }
-    paintActivity();
+    const key = JSON.stringify([data.id,data.turn_id,data.status,data.pending?.method,data.pending?.callId,data.browser_handoff,data.tools]);
+    if (key === stepSignature) return;
+    const previousPose = box.querySelector('img')?.getAttribute('src');
+    const open = box.querySelector('details')?.open && box.dataset.turn === String(data.turn_id);
+    stepSignature = key;
+    box.dataset.turn = data.turn_id;
+    const waiting = data.status === 'waiting' || data.browser_handoff;
+    const art = data.status === 'stopping' ? 'waiting'
+      : data.browser_handoff || data.pending?.method === 'approval/request' ? 'approval'
+      : waiting ? 'question' : data.tools?.length ? 'desk-working' : 'thinking';
+    box.innerHTML = `<div class="activity-head">
+        <img class="art" src="/static/art/kupo/${art}.svg" alt="">
+        <div><strong data-live-label></strong>
+        <div class="activity-time"><span data-live-time></span><span data-estimate></span></div></div>
+      </div>
+      ${data.tools?.length ? `<details class="live-process" ${open?'open':''}>
+        <summary>执行过程 · ${stepCount(data.tools)}${chevron}</summary>
+        <div class="receipt-process">${processList(data.tools)}</div></details>` : ''}`;
+    bindProcess(box);
+    if (previousPose !== box.querySelector('img')?.getAttribute('src')) window.kuploMotion?.arrive(box.querySelector('.activity-head'));
   }
-  function paintActivity(){
-    if(!current||(!busyStates.includes(current.status)&&!current.browser_handoff))return;
-    const view=activity.describe(current);
-    const label=$('#chat-steps [data-live-label]'),time=$('#chat-steps [data-live-time]'),estimate=$('#chat-steps [data-estimate]');
-    if(label){label.textContent=view.label;label.classList.toggle('is-thinking',view.animated);}
-    if(time)time.textContent=`已用时 ${activity.duration(view.elapsed)}`;
-    if(estimate)estimate.textContent=view.estimate;
-    const top=$('#run-state');
-    top.replaceChildren();
-    const word=document.createElement('span');word.className='thinking-word'+(view.animated?' is-thinking':'');word.textContent=view.label;top.append(word);
+  function paintActivity() {
+    if (!current || (!busyStates.includes(current.status) && !current.browser_handoff)) return;
+    const view = activity.describe(current);
+    const label = $('#chat-steps [data-live-label]');
+    if (label) {
+      const tool = [...(current.tools || [])].reverse().find(t => t.status === 'running');
+      const detail = view.animated && tool && parseArgs(tool.arguments)?.description ? stepSummary(tool) : '';
+      label.textContent = detail || view.label;
+      label.classList.toggle('is-thinking',view.animated);
+      $('#chat-steps [data-live-time]').textContent = current.timing?.started_at ? '已用时 ' + activity.duration(view.elapsed) : '';
+      $('#chat-steps [data-estimate]').textContent = view.estimate;
+    }
+    const top = $('#run-state');
+    top.textContent = current.browser_handoff ? '等待网页验证' :
+      current.status === 'waiting' ? (current.pending?.method === 'approval/request' ? '等你确认' : '等你回复') : current.status === 'stopping' ? '正在停止' : '处理中';
   }
   setInterval(()=>{if(!document.hidden)paintActivity();},1000);
 
@@ -112,7 +146,9 @@
     const tools = data?.tools || [];
     const busy = busyStates.includes(data?.status);
     const t = tools[selectedStep ?? tools.length - 1];
-    $('#computer-status').textContent = data?.browser_handoff ? '需要你接手网页' : busy ? (t ? '正在' + (toolNames[t.name] || t.name) : '正在思考') : '空闲';
+    $('#computer-status').textContent = data?.browser_handoff ? '需要你接手网页' : data?.status === 'waiting' ? '等待你的回复' :
+      data?.status === 'stopping' ? '正在停止' : busy && !t ? '正在思考' :
+      busy && t?.status === 'running' ? '正在' + (toolNames[t.name] || t.name) : tools.length ? '本轮执行记录' : '空闲';
     if (!t) { $('#screen-tool').textContent = '还没有操作'; $('#screen-state').textContent = ''; $('#screen-body').textContent = '助手开始执行后，这里会显示它正在使用的工具和具体内容。'; return; }
     const s = stepState(t, busy);
     $('#screen-tool').innerHTML = `${svg(toolIcons[t.name] || toolIcons.bash)}<span>${esc(toolNames[t.name] || t.name)}</span>`;
@@ -121,6 +157,24 @@
     $('#screen-body').textContent = stepDetail(t);
   }
   window.creatoropsBrowserPanel($('#computer-browser'));
+
+  function renderRouting(data) {
+    const host = $('#task-bots');
+    const labels = {queued:'等待中', running:'处理中', waiting:'需要你确认', stopping:'正在停止',
+      done:'已完成', error:'未完成', stopped:'已停止', skipped:'未执行'};
+    const rows = data.delegations || [];
+    host.hidden = !rows.length && !data.bot_ref;
+    const html = data.bot_ref
+      ? `<a href="/bots#bot=${encodeURIComponent(data.bot_ref.id)}">${esc(data.bot_ref.name)} · ${esc(data.bot_label || "Bot")} 对话 →</a>`
+      : rows.map(row => {
+          const title = esc(row.name) + ' · ' + (labels[row.status] || '待核对');
+          return row.chat_id ? `<a href="/#chat=${encodeURIComponent(row.chat_id)}">${title} →</a>` : `<span>${title}</span>`;
+        }).join('');
+    if (html !== host.dataset.rendered) {
+      host.innerHTML = html;
+      host.dataset.rendered = html;
+    }
+  }
 
   /* ---------- Render conversation ---------- */
   function render(data) {
@@ -136,23 +190,35 @@
     $('#computer-toggle').hidden = false;
     const runState = $('#run-state');
     runState.hidden = !busy && !data.browser_handoff;
-    runState.dataset.state = data.browser_handoff ? 'handoff' : 'running';
+    runState.dataset.state = data.browser_handoff ? 'handoff' : data.status;
+    input.placeholder = busy ? '可以先写下补充要求，等本轮结束后发送' : '继续追问，或补充要求…';
     runState.textContent = '';
     if (computerPinned === null && (data.browser_handoff)) setComputer(true, false);
 
-    const signature = JSON.stringify([data.messages,data.runs]);
+    const signature = JSON.stringify([data.messages,data.runs, !data.runs?.length && !busy ? [data.status,data.tools,data.timing] : null]);
     if (signature !== messageSignature) {
       const follow = window.innerHeight + scrollY >= document.documentElement.scrollHeight - 200 || !messageSignature;
+      const count = $('#chat-messages').querySelectorAll('.msg').length;
       const receipts=activity.receipts(data);
       $('#chat-messages').innerHTML = data.messages.map((m,index)=>{
+        const results = receipts.filter(r => r.after === index);
+        const latest = !busy && index === data.messages.length - 1;
+        const mood = latest && results[0]?.run.status;
+        const avatar = ['done','stopped','error'].includes(mood) ? `kupo/${mood}.svg` : 'kuplo-mark.png';
         const message=m.role==='user'?`<article class="msg msg-user"><p>${esc(m.text)}</p></article>`
-          :`<article class="msg msg-assistant"><div class="msg-author"><span class="ui-mark"><img src="/static/art/kuplo-mark.png" alt="" width="20" height="20"></span>Kuplo</div><div class="rich-text">${window.creatoropsRichText(m.text)}</div></article>`;
-        return message+receipts.filter(r=>r.after===index).map(r=>receiptHTML(r.run)).join('');
+          :`<article class="msg msg-assistant"><div class="msg-author"><span class="ui-mark"><img src="/static/art/${avatar}" alt="" width="20" height="20"></span>库宝<button class="copy-reply" type="button" data-copy-reply="${index}" aria-label="复制这条回复" title="复制回复">${svg('M9 9h11v12H9z M15 6V3H4v12h2')}<span>复制</span></button></div><div class="rich-text">${window.creatoropsRichText(m.text)}</div></article>`;
+        return message+results.map(r=>receiptHTML(r.run,latest && m.role==='user')).join('');
       }).join('');
       bindProcess($('#chat-messages'));
+      if (!messageSignature && data.messages.length) {
+        window.kuploMotion?.arrive($('#chat-messages'));
+      } else if (data.messages.length > count) {
+        window.kuploMotion?.arrive($('#chat-messages').querySelectorAll('.msg')[data.messages.length-1]);
+      }
       messageSignature = signature;
       if (follow) requestAnimationFrame(() => window.scrollTo({top: document.documentElement.scrollHeight}));
     }
+    renderRouting(data);
     renderSteps(data);
     paintActivity();
     renderScreen(data);
@@ -160,6 +226,17 @@
     showError(data.error || '');
     renderPending(data.pending);
   }
+  $('#chat-messages').addEventListener('click', async event => {
+    const button = event.target.closest('[data-copy-reply]');
+    if (!button) return;
+    const message = current?.messages[Number(button.dataset.copyReply)];
+    if (message?.role !== 'assistant') return;
+    try {
+      await navigator.clipboard.writeText(message.text);
+      button.querySelector('span').textContent = '已复制';
+    } catch { button.querySelector('span').textContent = '请手动复制'; }
+    setTimeout(() => { button.querySelector('span').textContent = '复制'; }, 2000);
+  });
   function renderDrafts(drafts) {
     const signature = JSON.stringify(drafts);
     if (signature === draftSignature) return;
@@ -175,25 +252,80 @@
     requestSignature = signature;
     const box = $('#chat-request'); box.hidden = !pending; box.replaceChildren(); if (!pending) return;
     requestAnimationFrame(() => box.scrollIntoView({block:'nearest'}));
+    box.dataset.kind = pending.method;
     if (pending.method === 'approval/request') {
       const call = current.tools?.find(t => t.id === pending.callId);
-      box.innerHTML = `<h3>这一步需要你确认</h3><p>${esc(pending.displayReason || '助手需要额外权限，请先查看操作内容。')}</p>${pending.reason?`<details><summary>查看技术原因</summary><pre>${esc(pending.reason)}</pre></details>`:""}${call?.arguments ? `<details><summary>查看操作内容</summary><pre>${esc(call.arguments)}</pre></details>` : ''}<div class="request-actions"><button class="wb-primary" data-outcome="allowed-once">允许本次</button><button class="wb-button" data-outcome="rejected">拒绝</button></div>`;
+      box.innerHTML = `<h3>允许这次${esc(toolNames[call?.name || pending.toolName] || "操作")}吗？</h3><p>${esc(pending.displayReason || '助手需要额外权限，请先查看操作内容。')}</p>${pending.reason?`<details><summary>查看技术原因</summary><pre>${esc(pending.reason)}</pre></details>`:""}${call?.arguments ? `<details><summary>查看操作内容</summary><pre>${esc(typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments, null, 2))}</pre></details>` : ''}<p class="answer-error" role="alert"></p><div class="request-actions"><button class="wb-primary" data-outcome="allowed-once">允许本次</button><button class="wb-button" data-outcome="rejected">拒绝</button></div>`;
       box.querySelectorAll('[data-outcome]').forEach(b => b.onclick = () => answer({outcome: b.dataset.outcome}));
     } else if (pending.method === 'user-question/ask') {
-      box.innerHTML = '<form>' + pending.questions.map((q, i) => `<fieldset><legend>${esc(q.question)}</legend>${q.detail ? `<div class="rich-text">${window.creatoropsRichText(q.detail)}</div>` : ''}${(q.options || []).map(o => `<label class="question-choice"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${i}" value="${esc(o.label)}"><span>${esc(o.label)}${o.description ? `<small>${esc(o.description)}</small>` : ''}</span></label>`).join('')}${q.intent?.kind === 'approval' ? '' : `<input class="question-custom" name="custom${i}" placeholder="${q.options?.length ? '或输入你的回答' : '输入回答'}" aria-label="${esc(q.question)}">`}</fieldset>`).join('') + '<div class="request-actions"><button class="wb-primary" type="submit">提交回答</button><button class="wb-button" type="button" data-dismiss>取消</button></div></form>';
-      box.querySelector('form').onsubmit = event => { event.preventDefault(); const form = new FormData(event.target); const answers = pending.questions.map((q, i) => ({id: q.id, selected: form.getAll('q' + i), custom: String(form.get('custom' + i) || '')})); if (answers.some(a => !a.selected.length && !a.custom.trim())) return showError('请回答每个问题后提交'); answer({answers}); };
+      box.innerHTML = '<form>' + pending.questions.map((q, i) => `<fieldset><legend>${esc(q.question)}${q.options?.length ? `<small>${q.multiSelect?'可多选':'单选'}</small>` : ''}</legend>${q.detail ? `<div class="rich-text">${window.creatoropsRichText(q.detail)}</div>` : ''}${(q.options || []).map(o => `<label class="question-choice"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${i}" value="${esc(o.label)}"><span>${esc(o.label)}${o.description ? `<small>${esc(o.description)}</small>` : ''}</span></label>`).join('')}${q.intent?.kind === 'approval' ? '' : `<input class="question-custom" name="custom${i}" placeholder="${q.options?.length ? '或输入你的回答' : '输入回答'}" aria-label="${esc(q.question)}">`}</fieldset>`).join('') + '<p class="answer-error" role="alert"></p><div class="request-actions"><button class="wb-primary" type="submit">提交回答</button><button class="wb-button" type="button" data-dismiss>取消</button></div></form>';
+      const error = box.querySelector('.answer-error');
+      box.querySelector('form').oninput = () => { error.textContent = ''; };
+      box.querySelector('form').onsubmit = event => {
+        event.preventDefault();
+        const form = new FormData(event.target);
+        const answers = pending.questions.map((q,i) => ({
+          id:q.id, selected:form.getAll('q'+i), custom:String(form.get('custom'+i) || '')
+        }));
+        const missing = answers.findIndex(a => !a.selected.length && !a.custom.trim());
+        if (missing >= 0) {
+          error.textContent = answers.length > 1 ? `请先回答第 ${missing+1} 个问题` : '请先选择或填写答案';
+          box.querySelectorAll('fieldset')[missing].querySelector('input')?.focus();
+          return;
+        }
+        answer({answers});
+      };
       box.querySelector('[data-dismiss]').onclick = () => answer({cancelled: true});
     } else box.innerHTML = '<p>当前操作需要进一步输入。可以停止后重新说明要求。</p>';
   }
   async function answer(result) {
     const pending = current?.pending; if (!pending) return; const id = current.id, own = version;
-    try { const data = await request('/api/agent/answer', {id, rpcId: pending.rpcId, result}); if (own !== version || current?.id !== id) return; render(data); schedule(); } catch (error) { if (own === version) showError(error.message); }
+    const box = $('#chat-request');
+    const buttons = [...box.querySelectorAll('.request-actions button')];
+    if (buttons.some(button => button.disabled)) return;
+    const feedback = box.querySelector('.answer-error');
+    feedback.textContent = '';
+    buttons.forEach(button => button.disabled = true);
+    try {
+      const data = await request('/api/agent/answer', {id, rpcId: pending.rpcId, result});
+      if (own !== version || current?.id !== id || current.pending?.rpcId !== pending.rpcId) return;
+      render(data);
+      schedule();
+    } catch (error) {
+      if (own === version) feedback.textContent = error.message;
+    } finally {
+      buttons.forEach(button => button.disabled = false);
+    }
   }
   function schedule() { clearTimeout(timer); if (current && busyStates.includes(current.status)) timer = setTimeout(refresh, 900); }
   async function refresh() {
-    if (!current) return; const id = current.id, own = version;
-    try { const data = await request('/api/agent/chat?id=' + encodeURIComponent(id)); if (own !== version) return; render(data); schedule(); }
-    catch (error) { if (own !== version) return; showError(error.message); timer = setTimeout(refresh, 3000); }
+    if (!current) return; const snapshot = current, id = current.id, own = version;
+    try { const data = await request('/api/agent/chat?id=' + encodeURIComponent(id)); if (own !== version || snapshot !== current) return; render(data); schedule(); }
+    catch (error) { if (own !== version || snapshot !== current) return; showError(error.message); timer = setTimeout(refresh, 3000); }
+  }
+
+  function chooseRoute(plan) {
+    const dialog = $('#task-route'), form = $('#route-form'), options = $('#route-options');
+    $('#route-question').textContent = plan.route_question;
+    options.innerHTML = plan.options.map(({ref, label}, i) =>
+      `<label><input type="checkbox" value="${i}"><span>${esc(label)}<small>${esc(ref.name)} · ${esc(new URL(ref.url).hostname)}</small></span></label>`).join('');
+    $('#route-hint').hidden = plan.options.length < 2;
+    const run = $('#route-run');
+    run.disabled = true;
+    run.hidden = !plan.options.length;
+    const selected = () => [...options.querySelectorAll(':checked')].map(el => plan.options[Number(el.value)]);
+    options.onchange = () => { run.disabled = !selected().length; };
+    return new Promise(resolve => {
+      let choice = null;
+      dialog.onclose = () => resolve(choice);
+      $('#route-cancel').onclick = () => dialog.close();
+      $('#route-agent').onclick = () => { choice = 'agent'; dialog.close(); };
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (selected().length) { choice = selected(); dialog.close(); }
+      };
+      dialog.showModal();
+    });
   }
 
   /* ---------- Send ---------- */
@@ -213,7 +345,14 @@
       }
       const pending = JSON.parse(sessionStorage.getItem('creatorops.resumeContext') || 'null');
       const operation = !newChat && pending && pending.id === current?.id && pending.text === text ? {operation_id: pending.operation_id} : {};
-      const data = await request('/api/agent/chat', {text, ...(!newChat && current ? {id: current.id} : {}), ...operation});
+      const payload = {text, ...(!newChat && current ? {id: current.id} : {route_task:true}), ...operation};
+      let data = await request('/api/agent/chat', payload);
+      if (data.route_question) {
+        if (own !== version) return;
+        const route_selection = await chooseRoute(data);
+        if (!route_selection || own !== version) return;
+        data = await request('/api/agent/chat', {...payload, route_selection});
+      }
       ['creatorops.resumeContext','creatorops.resumeTask','creatorops.resumeShortcut','creatorops.resumeNewTask'].forEach(k => sessionStorage.removeItem(k));
       if (own !== version) return;
       if (!preserveInput && input.value === originalInput) { input.value = ''; grow(); task.save('input', ''); }
@@ -236,6 +375,7 @@
     $('#chat-send').hidden = false; $('#chat-send').disabled = false; $('#chat-stop').hidden = true;
     $('#run-state').hidden = true; $('#computer-toggle').hidden = true; setComputer(false, false);
     $('#chat-title').textContent = '新任务'; document.title = 'Kuplo';
+    input.placeholder = homePlaceholder;
     showError(''); input.value = ''; grow(); input.focus(); scrollTo(0, 0);
     homeGreeting.reset();
     if (homeLoaded) paintHomeGreeting();
@@ -258,6 +398,14 @@
   const paintHomeGreeting = () => {
     const title = $('.greeting'), text = homeGreeting.update(homeState);
     if (title.textContent !== text) title.textContent = text;
+    const art = homeState.pendingCount ? 'handoff' : homeState.dutyOn && homeState.browserReady ? 'lead-on' : 'idle-coffee';
+    const image = $('.home-mark img');
+    const src = '/static/art/kupo/' + art + '.svg';
+    if (image.dataset.art !== art) {
+      image.dataset.art = art;
+      image.src = src;
+      if (homeLoaded) window.kuploMotion?.arrive(image);
+    }
   };
   function paintDuty(d) {
     homeState.dutyOn = d.config?.on === true;
@@ -266,7 +414,7 @@
     line.dataset.on = String(homeState.dutyOn);
     line.textContent = homeState.dutyOn ? (d.status === 'paused' ? '浏览器由你接管，交还后继续值班' : d.status === 'blocked' ? '私信值班等待你处理' : `私信值班中 · 已回复 ${d.handled} 条`) : '私信值班关着';
   }
-  $('#templates').innerHTML = templates.slice(0, 4).map((t, i) => `<button type="button" class="template" data-template="${i}"><strong>${esc(t.title)}</strong><span>${esc(t.note)}</span></button>`).join('');
+  $('#templates').innerHTML = templates.slice(0, 4).map((t, i) => `<button type="button" class="template" data-template="${i}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${t.icon}"/></svg><strong>${esc(t.title)}</strong><span>${esc(t.note)}</span></button>`).join('');
   $('#templates').querySelectorAll('[data-template]').forEach(b => b.onclick = () => { input.value = templates[b.dataset.template].prompt; grow(); task.write('input', input.value); input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
   function paintNeeds(data) {
     const count=data.metrics?.needsHuman ?? (data.handoffs || []).length;
@@ -296,7 +444,8 @@
     const missing = s.missing || [];
     notice.hidden = !missing.length;
     if (!missing.length) return;
-    notice.querySelector('span').textContent = '还不能开始值班：' + missing.map(item => item.text).join('；');
+    notice.querySelector('span').textContent = '开始值班前，请先' + missing.map(item =>
+      ({model:'保存模型密钥', inbox:'连接已登录的收件箱'})[item.id] || item.text).join('、');
     const link = notice.querySelector('a');
     const first = missing[0].id;
     link.href = first === 'model' ? '/static/workbench.html?view=connections&section=model' : '/autopilot';

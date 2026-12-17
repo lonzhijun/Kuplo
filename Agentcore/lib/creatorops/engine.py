@@ -129,4 +129,6 @@ def provider_status() -> list[dict]:
             ok = bool(os.environ.get("MODASH_API_KEY") and os.environ.get("MODASH_API_URL"))
             rows.append({"name": name, "available": ok,
                          "reason": "Modash 已配置" if ok else "未配置：需要 MODASH_API_KEY + MODASH_API_URL", "kind": "paid"})
+    rows.append(dict(name="monid",available=bool(os.getenv("MONID_API_KEY")),kind="paid",
+                     reason="仅在选择 Monid 时按次计费",explicit_only=True))
     return rows

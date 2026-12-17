@@ -46,7 +46,9 @@
 @media(max-width:550px){.kuplo-setup header,.setup-body{padding:20px}.setup-steps{gap:12px;padding:0 20px 16px}.setup-steps span{gap:5px;font-size:11px}.setup-draft .setup-fields{grid-template-columns:1fr}.setup-footer{padding:16px 20px}.kuplo-setup .setup-body h2, .kuplo-setup .setup-recruit h2{font-size:24px}}
 @media(prefers-reduced-motion:reduce){.kuplo-setup[open],.setup-status i{animation:none!important}}
 
-.kuplo-setup .setup-actions + small {margin-top:12px}
+.kuplo-setup .setup-body > small {margin-top:16px}
+.setup-footer-actions [hidden] {display:none}
+.setup-footer-actions button {white-space:nowrap}
 .setup-chat article {padding:12px 0}
 .setup-status {align-items:flex-start}
 .setup-status i {margin-top:8px}

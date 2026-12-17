@@ -11,11 +11,11 @@ const taskContext=window.creatoropsTask;
 let loadVersion=0;
 const cached=taskContext.read('discovery',{});
 Object.assign(state,{...cached,selected:new Set(cached.selected||[]),busy:false,detail:null});
-if(!incomingBrief)$('#brief').value=cached.brief||'';
+
 const setDraft=(key,text)=>{state.drafts[key]=text;state.draftUpdated[key]=Date.now();};
-const discoveryState=()=>({taskId:state.taskId,brief:$('#brief').value,filter:state.filter,platform:state.platform,minFollowers:state.minFollowers,maxFollowers:state.maxFollowers,query:state.query,offset:state.offset,resultIds:state.resultIds,selected:[...state.selected],selectedInfo:state.selectedInfo,drafts:state.drafts,draftUpdated:state.draftUpdated});
+const discoveryState=()=>({taskId:state.taskId,brief:$('#brief').value || state.brief || '',filter:state.filter,platform:state.platform,minFollowers:state.minFollowers,maxFollowers:state.maxFollowers,query:state.query,offset:state.offset,resultIds:state.resultIds,selected:[...state.selected],selectedInfo:state.selectedInfo,drafts:state.drafts,draftUpdated:state.draftUpdated});
 const saveState=()=>taskContext.save('discovery',discoveryState());
-$('#brief').addEventListener('input',saveState);
+$('#brief').addEventListener('input',()=>{state.brief=$('#brief').value;saveState();});
 window.addEventListener('pagehide',()=>{const saved=discoveryState();taskContext.write('discovery',saved);fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({discovery:saved}),keepalive:true}).catch(()=>{});});
 const PLAT_LOGO = { instagram: "/static/logos/instagram.svg", tiktok: "/static/logos/tiktok.svg", x: "/static/logos/x.svg", xiaohongshu: "/static/logos/xiaohongshu.svg" };
 const PLAT_NAME = { instagram: "Instagram", tiktok: "TikTok", douyin:"抖音", youtube: "YouTube", x: "X", xiaohongshu: "小红书", linkedin: "LinkedIn", facebook: "Facebook" };
@@ -57,16 +57,6 @@ const fmt = (n) => {
   return String(n);
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
-async function loadProviders() {
-  try {
-    const data = await taskContext.request("/api/providers");
-    localProviders = (data.providers || []).filter((p) => p.available && p.name !== 'browser').map((p) => p.name);
-    $("#providers").innerHTML = (data.providers || []).map((p) => `
-      <span class="pv ${p.available ? "on" : "off"}" title="${esc(p.reason)}">
-        <b>${esc(p.name)}</b>${p.available ? "✓" : "✗"}</span>`).join("");
-  } catch { /* status is a nicety */ }
-}
 
 async function load() {
   const version=++loadVersion;
@@ -213,44 +203,38 @@ async function toggleShortlist(id, on) {
   if (state.detail === id) showDetail(id);
 }
 
-let localProviders = ['youtube', 'seed'];
-async function search() {
-  const brief = $("#brief").value.trim();
-  if (!brief || state.busy) return;
+const ask = $('#simple-finder');
+$('.brief-examples').addEventListener('click', event => {
+  const example = event.target.closest('button');
+  const brief = $('#brief');
+  if (!example || brief.value || state.busy) return;
+  brief.value = example.textContent.trim();
+  brief.dispatchEvent(new Event('input', {bubbles:true}));
+  brief.focus();
+});
+ask.onsubmit = async event => {
+  event.preventDefault();
+  const brief = $('#brief').value.trim();
+  if (!brief) return $('#brief').focus();
+  if (state.busy) return;
   state.busy = true;
-  $("#loading").hidden = false;
-  $("#go").disabled = true;
-  $("#note").textContent = "正在搜索公开页面并评分（首次可能要几秒）…";
+  $('#go').disabled = true;
+  $('#note').textContent = '正在开始查找…';
   try {
-    const res = await taskContext.request("/api/discovery", {brief, providers: localProviders.length ? localProviders : ['youtube', 'seed']});
-    const errs = (res.errors || []).map((e) => `${e.provider}: ${e.error}`).join(" · ");
-    const plan = res.plan || {};
-    const bits = [plan.platform, plan.niche, plan.location].filter(Boolean).join(" · ");
-    $("#note").textContent = errs
-      ? res.results.length ? `找到 ${res.results.length} 位 · 部分来源不可用（${errs}）` : `未找到创作者 · ${errs}`
-      : `找到 ${res.results.length} 位${bits ? " · " + bits : ""} · 已写入本地索引`;
-    state.filter = "all";
-    state.platform='';state.query='';state.offset=0;state.selected.clear();state.selectedInfo={};
-    state.resultIds=res.results.map(c=>c.id);state.taskId=res.task_id||state.taskId;
-    document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.dataset.filter === "all"));
-    await load();
-  } catch (e) {
-    $("#note").textContent = "搜索失败：" + e.message;
+    await taskContext.submit('请帮我找创作者。'+brief+'\n沿用已有条件，只追问会影响结果的关键信息。用 creator-search 查找真实主页，保存候选并列出推荐理由。只找人，不联系。未经明确指定，不使用付费来源。',{newChat:true});
+  } catch (error) {
+    $('#note').textContent = error.message;
   } finally {
     state.busy = false;
-    $("#loading").hidden = true;
-    $("#go").disabled = false;
+    $('#go').disabled = false;
   }
-}
-
-$(".brief-examples").addEventListener("click", event => {
-  const example = event.target.closest("[data-example]");
-  if (!example) return;
-  $("#brief").value = example.dataset.example;
-  $("#brief").focus();
+};
+$('#brief').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    ask.requestSubmit();
+  }
 });
-$("#go").addEventListener("click", search);
-$("#brief").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#go").click(); } });
 $("#open-chat")?.addEventListener("click", () => {
   if (embedded) window.parent.postMessage({ type: "creatorops:focus-chat" }, parentOrigin);
 });
@@ -500,17 +484,8 @@ $('#show-selected').onclick=()=>{state.resultIds=[...state.selected];state.filte
 $('#select-page').onchange=event=>{for(const c of state.creators){if(event.target.checked){state.selected.add(c.id);state.selectedInfo[c.id]=c;}else{state.selected.delete(c.id);delete state.selectedInfo[c.id];}}saveState();render();};
 let queryTimer;$('#name-search').oninput=event=>{state.query=event.target.value;state.offset=0;clearTimeout(queryTimer);queryTimer=setTimeout(()=>load().catch(showLoadError),250);};
 let browserOutreach=false;
-taskContext.request('/api/health').then(h=>{browserOutreach=h.transport==='browser';if(browserOutreach){document.querySelector('.source-details').hidden=true;$('#go .go-label').textContent='交给助手查找';}else loadProviders();}).catch(()=>{});
-(async()=>{try{const saved=await taskContext.request('/api/workspace');if(saved.discovery){const drafts={...saved.discovery.drafts},draftUpdated={...saved.discovery.draftUpdated};for(const [key,text] of Object.entries(state.drafts)){if(!(key in drafts)||(state.draftUpdated[key]||0)>=(draftUpdated[key]||0)){drafts[key]=text;draftUpdated[key]=state.draftUpdated[key]||0;}}Object.assign(state,saved.discovery,{drafts,draftUpdated,selected:new Set(saved.discovery.selected||[])});if(!incomingBrief)$('#brief').value=saved.discovery.brief||'';}}catch{}await load();})().catch(showLoadError);
-
-// Discovery brief goes to the same Agent that owns the conversation workflow.
-document.addEventListener('click',event=>{
- const target=event.target.closest('#go');if(!target||!embedded)return;
- event.stopImmediatePropagation();
- const brief=$('#brief').value.trim();
- if(!brief){$('#brief').focus();return;}
- window.parent.postMessage({type:'creatorops:agent-task',text:'请完成创作者发现任务：'+brief+'\n先确认平台、地区、领域和粉丝范围；缺少条件就先提问。调用 creator-search 检索真实来源，按粉丝门槛过滤，未知粉丝量不列为合格候选。逐项提供来源与推荐理由，不返回模拟数据。'},parentOrigin);
-},true);
+taskContext.request('/api/health').then(h=>{browserOutreach=h.transport==='browser';}).catch(()=>{});
+(async()=>{try{const saved=await taskContext.request('/api/workspace');if(saved.discovery){const drafts={...saved.discovery.drafts},draftUpdated={...saved.discovery.draftUpdated};for(const [key,text] of Object.entries(state.drafts)){if(!(key in drafts)||(state.draftUpdated[key]||0)>=(draftUpdated[key]||0)){drafts[key]=text;draftUpdated[key]=state.draftUpdated[key]||0;}}Object.assign(state,saved.discovery,{drafts,draftUpdated,selected:new Set(saved.discovery.selected||[])});}}catch{}await load();})().catch(showLoadError);
 
 async function collectMissingBrand(fields){
   const cfg=await taskContext.request('/api/config');
@@ -556,3 +531,129 @@ $('#add-profile-form').onsubmit=async event=>{
   try{const result=await taskContext.request('/api/creators/profile',Object.fromEntries(new FormData(event.target)));state.resultIds=null;state.filter='all';state.platform='';state.query='';state.offset=0;await load();$('#add-profile-dialog').close();showDetail(result.id);}
   catch(error){$('#add-profile-form [role=alert]').textContent=error.message;}finally{button.disabled=false;}
 };
+
+// Keep paid searches separate from the regular composer and its chat handoff.
+(() => {
+  const form = $('#finder'), fields = form.elements, note = $('#find-progress');
+  const tabs = [...document.querySelectorAll('[data-find]')];
+  const label = {pending:'已排队',running:'正在查找',completed:'已完成',partial:'部分完成',failed:'查找失败',cancelled:'已取消',expired:'研究明细已过期'};
+  let mode = 'default', busy = false, timer, job, configured = false;
+  const saved = () => taskContext.read('monid-'+mode);
+  function lock(value) {
+    busy = value;
+    for(const element of form.elements) element.disabled = value && element.id!=='find-stop';
+    $('#find-stop').hidden = !value;
+    $('#find-submit').hidden = value || !configured;
+    tabs.forEach(t=>t.disabled=value);
+  }
+  function error(e) {
+    note.textContent=e.message;
+    lock(false);
+  }
+  function renderReport(data) {
+    job=data.id;
+    const running=['pending','running'].includes(data.status);
+    note.textContent=[label[data.status],data.options.query, data.rows.filter(c=>c.verified).length+' 位入库 · '+data.rows.filter(c=>!c.verified).length+' 位待核实 · '+data.calls+' 次调用',
+      '已结算 $'+data.spent, data.held?'待核账 $'+data.held:'', data.message,
+      new Date(data.created*1000).toLocaleString()].filter(Boolean).join('  ·  ');
+    const peak=Math.max(1,...data.rows.map(c=>c.multiple||0));
+    $('#find-results').innerHTML=data.rows.map(c=>`
+      <article class="hit">
+        <div><a href="${safeProfile(c.url)}" target="_blank" rel="noreferrer">@${esc(c.handle)}</a>
+          <small>${fmt(c.followers)} 粉丝 · ${esc(c.location||'地区未知')}${c.verified?'':' · 地区待核实'}</small></div>
+        ${c.video?`<div><a href="${safeProfile(c.video)}" target="_blank" rel="noreferrer">${fmt(c.views)} 播放 ↗</a>
+          <small>${new Date(c.date*1000).toLocaleDateString()} · ${c.samples??0} 条对照作品${c.analysis_cost!=null?' · 分析 $'+c.analysis_cost:''}</small></div>
+          <div>${c.multiple!=null?`<b>${c.multiple}×</b><span class="hit-meter"><i style="width:${100*c.multiple/peak}%"></i></span><small>平时播放中位数 ${fmt(c.median)}</small>`:c.samples!=null?'样本不足或中位数为零':'未分析'}</div>`:
+          `<div>${esc((c.bio||c.name).slice(0,100))}<small>${fmt(c.posts)} 条作品</small></div>`}
+        ${c.verified?`<button class="ghost btn-sm" data-save-hit="${c.id}" ${c.shortlisted?'disabled':''}>${c.shortlisted?'已加入':'加入短名单'}</button>`:'<small>待核实 · 未入库</small>'}
+      </article>`).join('');
+    lock(running);
+    if(running) timer=setTimeout(()=>poll(job),1200);
+    else load().catch(showLoadError);
+  }
+  async function poll(id) {
+    try {
+      const data=await taskContext.request('/api/research/status',{id});
+      if(id===job) renderReport(data);
+    } catch(e) { if(id===job) error(e); }
+  }
+  async function select(next) {
+    if(busy)return;
+    mode=next;
+    clearTimeout(timer);
+    tabs.forEach(t=>t.setAttribute('aria-pressed',String(t.dataset.find===mode)));
+
+    $('#research').hidden=mode==='default';
+    taskContext.write('finder-mode',mode);
+    if(mode==='default')return;
+    const ig=mode==='instagram';
+    $('#network').textContent=ig?'Instagram':'TikTok';
+    fields.query.placeholder=ig?'输入一个用户名，例如 @studio':'输入领域关键词，例如 pottery';
+    $('#view-floor').hidden=mode!=='viral';
+    $('#find-help').textContent='Monid 按次计费 · '+({viral:'近 30 天，排除最近 48 小时。最多分析播放量前 5 位，按播放量与平时中位数的比值排序。',accounts:'按公开关键词搜索，最多 20 位。',instagram:'查询公开资料并更新本地名单。'})[mode];
+    $('#find-results').replaceChildren();
+    note.textContent='';
+    form.reset();
+    configured=false;
+    job=saved();
+    lock(false);
+    try {
+      const res=await taskContext.request('/api/providers');
+      if(next!==mode)return;
+      configured=res.providers.some(p=>p.name==='monid'&&p.available);
+      $('#find-settings').textContent=configured?'Monid 已配置 ↗':'配置 Monid ↗';
+      lock(false);
+      if(job) {
+        lock(true);
+        const data=await taskContext.request('/api/research/status',{id:job});
+        if(next!==mode || data.id!==job)return;
+        for(const [k,v] of Object.entries(data.options)) if(fields[k])fields[k].value=v||'';
+        renderReport(data);
+      } else if(!configured)note.textContent='先在工作环境保存 Monid 密钥，即可使用此搜索方式。';
+    }catch(e){if(next===mode)error(e);}
+  }
+  tabs.forEach(t=>t.onclick=()=>select(t.dataset.find));
+  $('#find-settings').onclick=()=>window.creatoropsOpen('/static/workbench.html?view=connections&section=sources');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!configured||busy)return;
+    const values=Object.fromEntries(new FormData(form));
+    job=crypto.randomUUID();
+    taskContext.write('monid-'+mode,job);
+    lock(true);
+    $('#find-results').replaceChildren();
+    note.textContent='正在核对报价…';
+    try { renderReport(await taskContext.request('/api/research',{...values,mode,id:job})); }
+    catch(e){
+      if(e instanceof TypeError) return poll(job);
+      taskContext.write('monid-'+mode,null);
+      error(e);
+    }
+  };
+  $('#find-stop').onclick=async()=>{
+    clearTimeout(timer);
+    try{renderReport(await taskContext.request('/api/research/cancel',{id:job}));}
+    catch(e){error(e);}
+  };
+  $('#find-results').onclick=async event=>{
+    const button=event.target.closest('[data-save-hit]');
+    if(!button)return;
+    button.disabled=true;
+    try{await toggleShortlist(Number(button.dataset.saveHit),true);button.textContent='已加入';}
+    catch(e){button.disabled=false;note.textContent=e.message;}
+  };
+  const last=taskContext.read('finder-mode');
+  function reveal(panel) {
+    for (const [id,trigger] of [['directory','open-list'],['advanced','open-tools']]) {
+      const visible = panel===id;
+      $('#'+id).hidden=!visible;
+      $('#'+trigger).setAttribute('aria-expanded',String(visible));
+    }
+    document.body.dataset.findPanel=panel;
+    if(panel==='advanced' && mode==='default') select(tabs.some(t=>t.dataset.find===last)?last:'viral');
+    if(panel==='directory') load().catch(showLoadError);
+  }
+  $('#open-list').onclick=()=>reveal($('#directory').hidden?'directory':'');
+  $('#open-tools').onclick=()=>reveal($('#advanced').hidden?'advanced':'');
+  if(new URLSearchParams(location.search).get('panel')==='advanced') reveal('advanced');
+})();

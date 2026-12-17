@@ -1,6 +1,7 @@
 /* Kuplo foundations: fonts, tokens, controls, and the app shell.
    Load first; page styles and shared interaction styles follow. */
 
+@import url("/static/art/kupo/still.css") (prefers-reduced-motion: reduce);
 @font-face { font-family: 'Plex Mono'; src: url(/static/fonts/IBMPlexMono-400.woff2) format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Plex Mono'; src: url(/static/fonts/IBMPlexMono-500.woff2) format('woff2'); font-weight: 500; font-display: swap; }
 
@@ -174,7 +175,6 @@ input, select, textarea { accent-color: var(--btn); }
 }
 :where(.wb-primary, .primary, .primary-btn, .btn-primary) { background: var(--btn); color: var(--btn-text); }
 :where(.wb-primary, .primary, .primary-btn, .btn-primary):hover:not(:disabled) { background: var(--btn-hover); }
-:where(.btn, .wb-primary, .wb-button, .primary, .primary-btn, .ghost, .task-action):active:not(:disabled) { transform: scale(.98); }
 :where(.wb-button, .ghost, .task-action, .btn-secondary) { background: var(--surface); color: var(--text); border-color: var(--line-strong); }
 :where(.wb-button, .ghost, .task-action, .btn-secondary):hover:not(:disabled) { background: var(--surface-2); }
 :where(.text-btn, .btn-ghost) { background: transparent; color: var(--text-2); }
@@ -220,10 +220,8 @@ input, select, textarea { accent-color: var(--btn); }
 .list-row + .list-row { border-top: 1px solid var(--line); }
 a.list-row:hover, button.list-row:hover, .list-row.is-link:hover { background: var(--fill); }
 
-/* Spot illustrations: one consistent line-art set on white (static/art). Multiply drops the
-   white into whatever is behind; dark mode inverts the drawing and screens it in. */
-.art { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; user-select: none; pointer-events: none; }
-:root[data-theme=dark] .art { filter: invert(1) hue-rotate(180deg) brightness(.92); mix-blend-mode: screen; }
+/* Kupo artwork has a transparent background in both themes. */
+.art { display: block; max-width: 100%; height: auto; object-fit:contain; user-select: none; pointer-events: none; }
 .empty-art { display: grid; justify-items: center; gap: 4px; padding: 32px 24px 48px; text-align: center; color: var(--text-3); font-size: 13px; }
 .empty-art .art { width: 240px; margin-bottom: 8px; }
 .empty-art strong { color: var(--text); font-size: 15px; font-weight: 600; }
@@ -259,8 +257,8 @@ dialog {
   box-shadow: var(--shadow-pop); overflow: auto;
 }
 dialog::backdrop { background: rgba(15, 15, 15, .32); }
-dialog[open] { animation: ops-pop .18s var(--ease); }
-@keyframes ops-pop { from { opacity: 0; transform: translateY(4px) scale(.99); } }
+dialog[open] { animation: ops-pop .19s cubic-bezier(.2,.8,.24,1); }
+@keyframes ops-pop { from { opacity: .4; scale:.965; translate:0 4px; } }
 :where(dialog) > header, :where(.dialog-heading) {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   min-height: 56px; padding: 12px 12px 12px 20px; position: sticky; top: 0; z-index: 1; background: var(--surface);
@@ -517,5 +515,44 @@ html { background: var(--bg); }
 .ui-section .ui-icon-btn { width: 32px; height: 32px; }
 
 /* A modal in the active frame also dims and disables the persistent rail. */
-.child-modal-open::before { content: ''; position: fixed; inset: 0; z-index: 70; background: var(--child-modal-backdrop, rgba(15, 15, 15, .32)); }
+body.child-modal-open:not(:has(dialog:modal))::after { content: ''; position: fixed; inset: 0; z-index: 70; background: var(--child-modal-backdrop, rgba(15, 15, 15, .32)); }
 .child-modal-open #app-content { position: relative; z-index: 71; }
+
+@media (prefers-reduced-motion:no-preference) {
+  dialog[open]::backdrop, body.child-modal-open:not(:has(dialog:modal))::after {animation:ops-dim .14s ease-out}
+  @keyframes ops-dim {from {opacity:0}}
+  .web-notice:not([hidden]), .ui-chat-menu:not([hidden]) {animation:ops-reveal .16s var(--ease)}
+  .live-process[open] > .receipt-process, .turn-receipt[open] > .receipt-process,
+  .chat-request:not([hidden]) {animation:ops-reveal .18s var(--ease)}
+  .live-process summary > svg, .turn-result > svg {transition:transform .16s var(--ease)}
+  .kuplo-assistant-launcher:hover img, .ui-brand:hover .ui-mark {animation:kupo-greet .42s var(--ease)}
+  @keyframes kupo-greet { 38% {rotate:-8deg;translate:0 -2px} 75% {rotate:3deg} }
+  @keyframes ops-reveal { from {opacity:.3;translate:0 4px} }
+  /* Only slow frame swaps need a loading cue. Keep the existing page usable. */
+  #app-content[aria-busy=true]::after {
+    content:""; position:absolute; top:var(--desktop-toolbar-height,0px);
+    left:0; width:100%; height:2px; pointer-events:none; z-index:2; opacity:0;
+    background:linear-gradient(90deg, transparent, var(--blue), transparent) no-repeat;
+    background-size:32% 100%; animation:ops-loading 1.3s ease-in-out .22s infinite;
+  }
+  @keyframes ops-loading {
+    from {opacity:0;background-position:-48% 0}
+    30%,70% {opacity:.64}
+    to {opacity:0;background-position:148% 0}
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation:none }
+}
+
+/* Keep the two text labels stationary while their shared selection moves. */
+@media (prefers-reduced-motion:no-preference) {
+  .ui-ready .ui-rail-tab-group {position:relative;isolation:isolate}
+  .ui-ready .ui-rail-tab-group::before {
+    content:""; position:absolute; inset:3px auto 3px 3px; width:calc(50% - 3px);
+    z-index:-1; border-radius:8px; pointer-events:none; background:var(--seg-on);
+    box-shadow:var(--seg-shadow); transition:translate .22s cubic-bezier(.2,.8,.24,1);
+  }
+  .ui-ready .ui-rail-tab-group:has([data-rail-pane=archives][aria-selected=true])::before {translate:100% 0}
+  .ui-ready .ui-rail-tab-group .ui-rail-tab[aria-selected=true] {background:transparent;box-shadow:none}
+}
